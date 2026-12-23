@@ -1,0 +1,6 @@
+{
+  "name": "Our Little Orbit",
+  "description": "A cheerful storybook memory lane website featuring written stories, shared journey milestones, and animated 3D and 2D couple characters waving and holding hands.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
