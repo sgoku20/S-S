@@ -87,16 +87,58 @@ function resolveMongoPassword(uri: string): string {
   return uri.replace('<db_password>', encoded).replace('<password>', encoded);
 }
 
+function stripOuterQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function getMongoUri(): string | null {
-  const explicit = process.env['MONGODB_URI']?.trim();
+  const rawExplicit = process.env['MONGODB_URI'];
+  const explicit = rawExplicit ? stripOuterQuotes(rawExplicit) : '';
   if (explicit && (explicit.startsWith('mongodb://') || explicit.startsWith('mongodb+srv://'))) {
     return resolveMongoPassword(explicit);
   }
-  const dbUrl = process.env['DATABASE_URL']?.trim();
+  const rawDbUrl = process.env['DATABASE_URL'];
+  const dbUrl = rawDbUrl ? stripOuterQuotes(rawDbUrl) : '';
   if (dbUrl && (dbUrl.startsWith('mongodb://') || dbUrl.startsWith('mongodb+srv://'))) {
     return resolveMongoPassword(dbUrl);
   }
   return null;
+}
+
+export function getStorageDiagnostics(): {
+  selectedBackend: 'mongodb' | 'postgres';
+  hasMongoUri: boolean;
+  mongoUriScheme: 'mongodb://' | 'mongodb+srv://' | 'invalid' | 'none';
+  hasMongoPasswordVar: boolean;
+  mongoUriHasPlaceholder: boolean;
+  hasDatabaseUrl: boolean;
+  hasSqlHost: boolean;
+} {
+  const rawMongo = process.env['MONGODB_URI'] ? stripOuterQuotes(process.env['MONGODB_URI']) : '';
+  const rawDbUrl = process.env['DATABASE_URL'] ? stripOuterQuotes(process.env['DATABASE_URL']) : '';
+  const effective = rawMongo || rawDbUrl;
+  let mongoUriScheme: 'mongodb://' | 'mongodb+srv://' | 'invalid' | 'none' = 'none';
+  if (effective) {
+    if (effective.startsWith('mongodb+srv://')) mongoUriScheme = 'mongodb+srv://';
+    else if (effective.startsWith('mongodb://')) mongoUriScheme = 'mongodb://';
+    else mongoUriScheme = 'invalid';
+  }
+  return {
+    selectedBackend: shouldUseMongo() ? 'mongodb' : 'postgres',
+    hasMongoUri: Boolean(rawMongo),
+    mongoUriScheme,
+    hasMongoPasswordVar: Boolean(process.env['MONGODB_PASSWORD']?.trim()),
+    mongoUriHasPlaceholder: Boolean(rawMongo && hasPlaceholderPassword(rawMongo)),
+    hasDatabaseUrl: Boolean(rawDbUrl),
+    hasSqlHost: Boolean(process.env['SQL_HOST']?.trim()),
+  };
 }
 
 export function shouldUseMongo(): boolean {

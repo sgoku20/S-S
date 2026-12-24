@@ -20,6 +20,7 @@ import {
   updateThemeMode,
   upsertProfile,
 } from '../db/storybook.ts';
+import { getStorageDiagnostics } from '../db/mongo.ts';
 import type {
   CharacterPose,
   CoupleProfile,
@@ -237,9 +238,31 @@ export function createApiApp(): Express {
       const health = await getDatabaseHealth();
       res.json({ ok: true, ...health });
     } catch (error) {
+      const rootCause =
+        error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      const errObj = rootCause as { name?: string; code?: string | number; message?: string };
+      const msg = (errObj?.message ?? '').toLowerCase();
+      let reason = 'connection_failed';
+      if (msg.includes('placeholder') || msg.includes('<db_password>')) reason = 'placeholder_password';
+      else if (msg.includes('authentication failed') || msg.includes('bad auth') || errObj?.code === 8000) {
+        reason = 'auth_failed';
+      } else if (msg.includes('enotfound') || msg.includes('eai_again')) reason = 'dns_failed';
+      else if (msg.includes('econnrefused')) reason = 'connection_refused';
+      else if (msg.includes('tls') || msg.includes('ssl') || msg.includes('alert internal error')) {
+        reason = 'tls_or_ip_blocked';
+      } else if (msg.includes('server selection timed out') || msg.includes('timed out')) {
+        reason = 'timeout_or_ip_blocked';
+      } else if (msg.includes('invalid scheme') || msg.includes('not configured')) {
+        reason = 'invalid_or_missing_uri';
+      }
+
       res.status(500).json({
         ok: false,
         error: error instanceof Error ? error.message : 'Database connection check failed.',
+        reason,
+        errorType: errObj?.name ?? 'Error',
+        errorCode: errObj?.code ?? null,
+        diagnostics: getStorageDiagnostics(),
       });
     }
   });
