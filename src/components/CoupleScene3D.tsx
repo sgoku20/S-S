@@ -562,6 +562,12 @@ export const CoupleScene3D: React.FC<CoupleScene3DProps> = ({
       rigA.rightArmPivot.rotation.x = currentHold * -0.22;
       rigB.leftArmPivot.rotation.x = currentHold * -0.22;
 
+      // Keep the girl's white-and-yellow flower upright in her right hand in every pose
+      if (rigB.flowerPivot) {
+        rigB.flowerPivot.rotation.z =
+          -rigB.rightArmPivot.rotation.z - rigB.bodyPivot.rotation.z + Math.sin(elapsed * 2.2) * 0.04;
+      }
+
       // Walking legs swing
       const strideAngle = m.walkStride * 0.55;
       rigA.leftLegPivot.rotation.x = strideAngle;

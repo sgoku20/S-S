@@ -279,6 +279,12 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
       rigB.leftArmPivot.rotation.x = -0.38 + waveOscB * 0.1;
       rigB.rightArmPivot.rotation.z = 0.24 + waveOscB * 0.14;
 
+      // Keep the white-and-yellow flower upright in her right hand with a soft sway
+      if (rigB.flowerPivot) {
+        rigB.flowerPivot.rotation.z =
+          -rigB.rightArmPivot.rotation.z - rigB.bodyPivot.rotation.z + waveOscB * 0.05;
+      }
+
       // Sweet cheerful head tilts synced to the wave
       rigA.headPivot.rotation.z = -0.06 + waveOsc * 0.085;
       rigB.headPivot.rotation.z = 0.06 - waveOscB * 0.085;

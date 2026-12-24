@@ -387,9 +387,52 @@ export const CoupleScene2D: React.FC<CoupleScene2DProps> = ({
             <circle cx="0" cy="44" r="7.2" fill={profile.partnerBSkin} />
           </g>
 
-          {/* Outer Right Arm (Waves happily) */}
+          {/* Outer Right Arm (Waves happily & holds white-and-yellow flower) */}
           <g transform={`translate(20, -72) rotate(${m.armBRightDeg})`}>
             <rect x="-6.5" y="0" width="13" height="43" rx="6.5" fill={profile.partnerBOutfit} />
+            {/* Counter-rotated upright flower tucked into her palm */}
+            <g transform={`translate(0, 44) rotate(${-m.armBRightDeg + m.bodySwayDeg})`}>
+              <path
+                d="M 0 3 Q 2 -14 5 -32"
+                stroke="#4a8f58"
+                strokeWidth="3.2"
+                fill="none"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="-2.5"
+                cy="-14"
+                rx="6"
+                ry="2.8"
+                fill="#5da86a"
+                transform="rotate(-32 -2.5 -14)"
+              />
+              <ellipse
+                cx="7.5"
+                cy="-18"
+                rx="5.5"
+                ry="2.6"
+                fill="#5da86a"
+                transform="rotate(28 7.5 -18)"
+              />
+              <g transform="translate(5, -34)">
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                  <ellipse
+                    key={deg}
+                    cx="0"
+                    cy="-8.5"
+                    rx="4.2"
+                    ry="7.6"
+                    fill="#fffdf8"
+                    stroke="#e5dcc9"
+                    strokeWidth="0.9"
+                    transform={`rotate(${deg})`}
+                  />
+                ))}
+                <circle r="5.6" fill="#f6c73c" stroke="#e09b1c" strokeWidth="0.8" />
+                <circle cx="-1.6" cy="-1.6" r="1.8" fill="#ffe47a" opacity="0.85" />
+              </g>
+            </g>
             <circle cx="0" cy="44" r="7.2" fill={profile.partnerBSkin} />
           </g>
 

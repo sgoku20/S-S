@@ -13,6 +13,7 @@ export interface CharacterRig {
   hairMeshes: THREE.Mesh[];
   skinMeshes: THREE.Mesh[];
   shadowDisc: THREE.Mesh;
+  flowerPivot?: THREE.Group;
 }
 
 export function detectSoftwareGl(): boolean {
@@ -303,6 +304,118 @@ export function createCuteCharacter(
     bodyPivot.add(pivot);
   });
 
+  // Delicate white flower with sunny yellow center held in the girl's outer right hand
+  let flowerPivot: THREE.Group | undefined;
+  if (variant === 'B') {
+    flowerPivot = new THREE.Group();
+    flowerPivot.position.set(0.015, -0.39, 0.045);
+
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: '#4a8f58',
+      roughness: 0.72,
+      metalness: 0.02,
+    });
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: '#5da86a',
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    const calyxMat = new THREE.MeshStandardMaterial({
+      color: '#3e7d4b',
+      roughness: 0.74,
+      metalness: 0.02,
+    });
+    const petalMat = new THREE.MeshStandardMaterial({
+      color: '#fffdf8',
+      emissive: '#fff6df',
+      emissiveIntensity: 0.1,
+      roughness: 0.52,
+      metalness: 0.02,
+    });
+    const centerMat = new THREE.MeshStandardMaterial({
+      color: '#f6c73c',
+      emissive: '#f5b82e',
+      emissiveIntensity: 0.18,
+      roughness: 0.48,
+      metalness: 0.04,
+    });
+    const pollenMat = new THREE.MeshStandardMaterial({
+      color: '#e09b1c',
+      roughness: 0.55,
+      metalness: 0.04,
+    });
+
+    // Curved botanical stem rising gently up and slightly forward from her palm
+    const stemCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.055, 0),
+      new THREE.Vector3(0.018, 0.12, 0.045),
+      new THREE.Vector3(0.04, 0.31, 0.115),
+    ]);
+    const stemGeo = new THREE.TubeGeometry(stemCurve, 16, 0.019, 8, false);
+    const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+    stemMesh.castShadow = true;
+    flowerPivot.add(stemMesh);
+
+    // Two slender sculpted leaves along the stem
+    const leafGeo = new THREE.SphereGeometry(0.052, 10, 8);
+    leafGeo.scale(1.65, 0.48, 0.22);
+    const leafLeft = new THREE.Mesh(leafGeo, leafMat);
+    leafLeft.position.set(-0.045, 0.11, 0.04);
+    leafLeft.rotation.set(0.18, -0.25, 0.65);
+    flowerPivot.add(leafLeft);
+
+    const leafRight = new THREE.Mesh(leafGeo, leafMat);
+    leafRight.position.set(0.075, 0.16, 0.055);
+    leafRight.rotation.set(0.18, 0.25, -0.55);
+    flowerPivot.add(leafRight);
+
+    // Flower head tilted slightly toward the camera so petals and yellow core shine clearly
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0.042, 0.325, 0.125);
+    headGroup.rotation.set(-0.22, -0.08, -0.08);
+    flowerPivot.add(headGroup);
+
+    const calyxGeo = new THREE.ConeGeometry(0.048, 0.055, 10);
+    const calyx = new THREE.Mesh(calyxGeo, calyxMat);
+    calyx.rotation.x = -Math.PI / 2;
+    calyx.position.z = -0.032;
+    headGroup.add(calyx);
+
+    // 9 soft rounded white petals arranged radially with gentle cupping
+    const petalGeo = new THREE.SphereGeometry(0.056, 12, 10);
+    petalGeo.scale(0.62, 1.38, 0.24);
+    const petalCount = 9;
+    for (let i = 0; i < petalCount; i++) {
+      const angle = (i / petalCount) * Math.PI * 2;
+      const petalHolder = new THREE.Group();
+      petalHolder.rotation.z = angle;
+      const petal = new THREE.Mesh(petalGeo, petalMat);
+      petal.position.set(0, 0.104, i % 2 === 0 ? 0.004 : -0.004);
+      petal.rotation.x = -0.18;
+      petal.castShadow = true;
+      petalHolder.add(petal);
+      headGroup.add(petalHolder);
+    }
+
+    // Warm yellow center dome
+    const centerGeo = new THREE.SphereGeometry(0.068, 16, 12);
+    centerGeo.scale(1, 1, 0.56);
+    const centerMesh = new THREE.Mesh(centerGeo, centerMat);
+    centerMesh.position.z = 0.018;
+    headGroup.add(centerMesh);
+
+    // Subtle golden pollen beads around the yellow center
+    const dotGeo = new THREE.SphereGeometry(0.011, 8, 8);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const dot = new THREE.Mesh(dotGeo, pollenMat);
+      dot.position.set(Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0.052);
+      headGroup.add(dot);
+    }
+
+    rightArmPivot.add(flowerPivot);
+  }
+
   // Head pivot
   const headPivot = new THREE.Group();
   headPivot.position.y = 1.15;
@@ -504,5 +617,6 @@ export function createCuteCharacter(
     hairMeshes,
     skinMeshes,
     shadowDisc,
+    flowerPivot,
   };
 }

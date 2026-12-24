@@ -339,12 +339,17 @@ export default function App() {
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-40 w-full bg-paper/92 border-b border-line overflow-x-clip">
         <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 lg:gap-6">
-          {/* Zone 1: Single-element brand wordmark */}
+          {/* Zone 1: Brand logo + wordmark */}
           <a
             href="#top"
-            className="font-display text-[15px] min-[420px]:text-[17px] sm:text-xl font-semibold tracking-tight text-ink whitespace-nowrap min-w-0 truncate"
+            className="inline-flex items-center gap-2 font-display text-[15px] min-[420px]:text-[17px] sm:text-xl font-semibold tracking-tight text-ink whitespace-nowrap min-w-0"
           >
-            Our world Our Journey
+            <img
+              src="/favicon.svg"
+              alt="S yellow heart S logo"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shrink-0 shadow-sm"
+            />
+            <span className="truncate">Our world Our Journey</span>
           </a>
 
           {/* Zone 2: Clean single-line nav links */}
