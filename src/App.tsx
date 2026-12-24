@@ -289,7 +289,7 @@ export default function App() {
             href="#top"
             className="font-display text-[17px] sm:text-xl font-semibold tracking-tight text-ink whitespace-nowrap shrink-0"
           >
-            Our Little Orbit
+            Our world Our Journey
           </a>
 
           {/* Zone 2: Clean single-line nav links */}
@@ -712,7 +712,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-muted">
           <div>
             <span className="font-display text-base font-semibold text-ink mr-2">
-              Our Little Orbit
+              Our world Our Journey
             </span>
             <span>
               Made for {profile.partnerAName} &amp; {profile.partnerBName} · Saved locally in your browser
