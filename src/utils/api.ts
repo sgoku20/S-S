@@ -129,6 +129,22 @@ export async function createNoteRemote(note: Omit<LoveNote, 'id'>): Promise<Love
   return data.note;
 }
 
+export async function updateNoteRemote(
+  id: string,
+  note: Omit<LoveNote, 'id'>,
+): Promise<LoveNote> {
+  const res = await fetch(`/api/notes/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(note),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not update note.'));
+  }
+  const data = (await res.json()) as { note: LoveNote };
+  return data.note;
+}
+
 export async function deleteNoteRemote(id: string): Promise<void> {
   const res = await fetch(`/api/notes/${encodeURIComponent(id)}`, {
     method: 'DELETE',

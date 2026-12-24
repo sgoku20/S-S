@@ -587,6 +587,32 @@ export async function mongoCreateNote(note: Omit<LoveNote, 'id'>): Promise<LoveN
   }
 }
 
+export async function mongoUpdateNote(
+  id: string,
+  note: Omit<LoveNote, 'id'>,
+): Promise<LoveNote | null> {
+  await mongoEnsureSeeded();
+  try {
+    const db = await getMongoDb();
+    const result = await db.collection<NoteDoc>('love_notes').findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          author: note.author,
+          title: note.title,
+          body: note.body,
+          dateLabel: note.dateLabel,
+          tint: note.tint,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    return result ? docToNote(result) : null;
+  } catch (error) {
+    throw wrapMongoError('updateNote', error);
+  }
+}
+
 export async function mongoDeleteNote(id: string): Promise<boolean> {
   await mongoEnsureSeeded();
   try {

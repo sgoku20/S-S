@@ -32,6 +32,7 @@ import {
   mongoSaveImageRecord,
   mongoSaveVideoRecord,
   mongoUpdateMemory,
+  mongoUpdateNote,
   mongoUpdatePlace,
   mongoUpdateThemeMode,
   mongoUpsertProfile,
@@ -516,6 +517,31 @@ export async function createNote(note: Omit<LoveNote, 'id'>): Promise<LoveNote> 
     return rowToNote(inserted);
   } catch (error) {
     throw wrapDbError('createNote', error);
+  }
+}
+
+export async function updateNote(
+  id: string,
+  note: Omit<LoveNote, 'id'>,
+): Promise<LoveNote | null> {
+  if (shouldUseMongo()) return mongoUpdateNote(id, note);
+  await ensureSeeded();
+  try {
+    const db = getDb();
+    const [updated] = await db
+      .update(loveNotes)
+      .set({
+        author: note.author,
+        title: note.title,
+        body: note.body,
+        dateLabel: note.dateLabel,
+        tint: note.tint,
+      })
+      .where(eq(loveNotes.id, id))
+      .returning();
+    return updated ? rowToNote(updated) : null;
+  } catch (error) {
+    throw wrapDbError('updateNote', error);
   }
 }
 

@@ -53,6 +53,7 @@ import {
   saveProfileRemote,
   saveThemeRemote,
   updateMemoryRemote,
+  updateNoteRemote,
   updatePlaceRemote,
 } from './utils/api';
 import {
@@ -263,6 +264,17 @@ export default function App() {
       showToast('success', 'Note posted for all visitors.');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Could not save note.');
+    }
+  };
+
+  const handleUpdateNote = async (id: string, note: Omit<LoveNote, 'id'>) => {
+    try {
+      const updated = await updateNoteRemote(id, note);
+      setNotes((prev) => prev.map((n) => (n.id === id ? updated : n)));
+      showToast('success', 'Note updated for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not update note.');
+      throw err;
     }
   };
 
@@ -761,6 +773,7 @@ export default function App() {
           notes={notes}
           profile={profile}
           onAddNote={handleAddNote}
+          onUpdateNote={handleUpdateNote}
           onDeleteNote={handleDeleteNote}
         />
       </main>

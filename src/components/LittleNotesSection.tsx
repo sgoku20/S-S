@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { CoupleProfile, LoveNote } from '../types/memory';
 
 interface LittleNotesSectionProps {
   notes: LoveNote[];
   profile: CoupleProfile;
   onAddNote: (note: Omit<LoveNote, 'id'>) => void;
+  onUpdateNote: (id: string, note: Omit<LoveNote, 'id'>) => Promise<void> | void;
   onDeleteNote: (id: string) => void;
 }
 
@@ -20,6 +21,7 @@ export const LittleNotesSection: React.FC<LittleNotesSectionProps> = ({
   notes,
   profile,
   onAddNote,
+  onUpdateNote,
   onDeleteNote,
 }) => {
   const [adding, setAdding] = useState(false);
@@ -28,6 +30,15 @@ export const LittleNotesSection: React.FC<LittleNotesSectionProps> = ({
   const [author, setAuthor] = useState<'partnerA' | 'partnerB'>('partnerA');
   const [tint, setTint] = useState<LoveNote['tint']>('rose');
   const [error, setError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editBody, setEditBody] = useState('');
+  const [editAuthor, setEditAuthor] = useState<'partnerA' | 'partnerB'>('partnerA');
+  const [editTint, setEditTint] = useState<LoveNote['tint']>('rose');
+  const [editDateLabel, setEditDateLabel] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +61,46 @@ export const LittleNotesSection: React.FC<LittleNotesSectionProps> = ({
     setBody('');
     setError(null);
     setAdding(false);
+  };
+
+  const startEditing = (note: LoveNote) => {
+    setEditingId(note.id);
+    setEditTitle(note.title);
+    setEditBody(note.body);
+    setEditAuthor(note.author);
+    setEditTint(note.tint);
+    setEditDateLabel(note.dateLabel);
+    setEditError(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId) return;
+    if (editTitle.trim().length < 2 || editBody.trim().length < 4) {
+      setEditError('Please write both a short heading and a sweet note.');
+      return;
+    }
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      await onUpdateNote(editingId, {
+        author: editAuthor,
+        title: editTitle.trim(),
+        body: editBody.trim(),
+        dateLabel: editDateLabel || 'Updated',
+        tint: editTint,
+      });
+      setEditingId(null);
+    } catch {
+      setEditError('Could not save your changes. Please try again.');
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   return (
@@ -160,6 +211,97 @@ export const LittleNotesSection: React.FC<LittleNotesSectionProps> = ({
           {notes.map((note) => {
             const authorName =
               note.author === 'partnerA' ? profile.partnerAName : profile.partnerBName;
+            const isEditing = editingId === note.id;
+
+            if (isEditing) {
+              return (
+                <article
+                  key={note.id}
+                  className={`rounded-2xl border p-4 ${TINT_CLASSES[editTint]} transition-colors`}
+                >
+                  <form onSubmit={handleSaveEdit} className="space-y-3" noValidate>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted">Edit Note</span>
+                      <button
+                        type="button"
+                        onClick={cancelEditing}
+                        className="text-muted/70 hover:text-ink transition-colors p-1 -m-1 rounded"
+                        aria-label="Cancel editing note"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => {
+                        setEditTitle(e.target.value);
+                        if (editError) setEditError(null);
+                      }}
+                      aria-label="Note title"
+                      placeholder="Note title"
+                      className="w-full rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-coral/35"
+                    />
+                    <select
+                      value={editAuthor}
+                      onChange={(e) => setEditAuthor(e.target.value as 'partnerA' | 'partnerB')}
+                      aria-label="Written by"
+                      className="w-full rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-coral/35"
+                    >
+                      <option value="partnerA">{profile.partnerAName}</option>
+                      <option value="partnerB">{profile.partnerBName}</option>
+                    </select>
+                    <textarea
+                      rows={3}
+                      value={editBody}
+                      onChange={(e) => {
+                        setEditBody(e.target.value);
+                        if (editError) setEditError(null);
+                      }}
+                      aria-label="Note message"
+                      placeholder="Write a sweet message..."
+                      className="w-full rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-coral/35"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      {(['rose', 'sky', 'butter', 'mint'] as LoveNote['tint'][]).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setEditTint(t)}
+                          aria-label={`Select ${t} paper color`}
+                          className={`w-5 h-5 rounded-full border ${TINT_CLASSES[t]} ${
+                            editTint === t ? 'ring-2 ring-ink ring-offset-1' : ''
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    {editError && (
+                      <p className="text-xs text-coral" role="alert">
+                        {editError}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={cancelEditing}
+                        disabled={isSavingEdit}
+                        className="px-2.5 py-1.5 text-xs font-medium text-muted hover:text-ink rounded-lg transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSavingEdit}
+                        className="px-3 py-1.5 text-xs font-semibold text-white bg-coral hover:bg-coral-hover rounded-lg transition-colors disabled:opacity-60"
+                      >
+                        {isSavingEdit ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  </form>
+                </article>
+              );
+            }
+
             return (
               <article
                 key={note.id}
@@ -170,14 +312,26 @@ export const LittleNotesSection: React.FC<LittleNotesSectionProps> = ({
                     <p className="text-xs text-muted">
                       {authorName} · {note.dateLabel}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteNote(note.id)}
-                      className="text-muted/70 hover:text-coral transition-colors p-1 -m-1 rounded"
-                      aria-label={`Delete note ${note.title}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditing(note)}
+                        className="text-muted/70 hover:text-ink transition-colors p-1 -m-1 rounded"
+                        aria-label={`Edit note ${note.title}`}
+                        title="Edit note"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteNote(note.id)}
+                        className="text-muted/70 hover:text-coral transition-colors p-1 -m-1 rounded"
+                        aria-label={`Delete note ${note.title}`}
+                        title="Delete note"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <h3 className="text-lg font-semibold text-ink mb-2">{note.title}</h3>
                   <p className="text-sm leading-relaxed text-body-copy">{note.body}</p>

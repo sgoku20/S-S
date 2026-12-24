@@ -17,6 +17,7 @@ import {
   saveImageRecord,
   saveVideoRecord,
   updateMemory,
+  updateNote,
   updatePlace,
   updateThemeMode,
   upsertProfile,
@@ -600,6 +601,51 @@ export function createApiApp(): Express {
       res.status(201).json({ note });
     } catch (error) {
       sendServerError(res, error, 'Could not save note.');
+    }
+  });
+
+  // Edit love note (no sign-in required)
+  app.put('/api/notes/:id', async (req: Request, res: Response) => {
+    try {
+      const id = asTrimmedString(req.params.id, 120);
+      if (!id) {
+        res.status(400).json({ error: 'Invalid note ID.' });
+        return;
+      }
+      const obj = req.body ?? {};
+      const title = asTrimmedString(obj.title, 100);
+      const body = asTrimmedString(obj.body, 800);
+      const dateLabel = asTrimmedString(obj.dateLabel, 40) ?? 'Updated';
+      const author = obj.author;
+      const tint = obj.tint;
+
+      if (!title || !body) {
+        res.status(400).json({ error: 'Please include both a title and a note message.' });
+        return;
+      }
+      if (typeof author !== 'string' || !VALID_AUTHORS.has(author as LoveNote['author'])) {
+        res.status(400).json({ error: 'Invalid note author.' });
+        return;
+      }
+      if (typeof tint !== 'string' || !VALID_TINTS.has(tint as LoveNote['tint'])) {
+        res.status(400).json({ error: 'Invalid note color.' });
+        return;
+      }
+
+      const updated = await updateNote(id, {
+        author: author as LoveNote['author'],
+        title,
+        body,
+        dateLabel,
+        tint: tint as LoveNote['tint'],
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'Note not found.' });
+        return;
+      }
+      res.json({ note: updated });
+    } catch (error) {
+      sendServerError(res, error, 'Could not update note.');
     }
   });
 
