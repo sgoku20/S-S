@@ -3,9 +3,12 @@ import { AnimatePresence } from 'framer-motion';
 import {
   ArrowDown,
   BookPlus,
+  Check,
   Footprints,
   Hand,
   HeartHandshake,
+  LogIn,
+  LogOut,
   Menu,
   Moon,
   RotateCcw,
@@ -26,6 +29,7 @@ import { MemoryCard } from './components/MemoryCard';
 import { StoryEditorModal } from './components/StoryEditorModal';
 import { StoryReaderModal } from './components/StoryReaderModal';
 import { ThemeModeToggle } from './components/ThemeModeToggle';
+import { useAuth } from './contexts/AuthContext';
 import { DEFAULT_COUPLE_PROFILE, INITIAL_LOVE_NOTES, INITIAL_MEMORIES } from './data/seedData';
 import type {
   CharacterPose,
@@ -39,25 +43,26 @@ import type {
   ThemeMode,
 } from './types/memory';
 import {
+  createMemoryRemote,
+  createNoteRemote,
+  createPlaceRemote,
+  deleteMemoryRemote,
+  deleteNoteRemote,
+  deletePlaceRemote,
+  fetchSharedState,
+  resetStarterStoriesRemote,
+  saveProfileRemote,
+  saveThemeRemote,
+  updateMemoryRemote,
+  updatePlaceRemote,
+} from './utils/api';
+import {
   derivePlacesFromMemories,
   filterAndSortMemories,
   formatReadableDate,
   nextChapterNumber,
   suggestNextChapterDate,
 } from './utils/memoryLogic';
-import {
-  loadMemories,
-  loadNotes,
-  loadPlaces,
-  loadProfile,
-  loadThemeMode,
-  saveMemories,
-  saveNotes,
-  savePlaces,
-  saveProfile,
-  saveThemeMode,
-} from './utils/storage';
-import { deleteVideoBlob } from './utils/videoStore';
 
 const THEME_OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
   { id: 'light', label: 'Light', icon: Sun },
@@ -73,14 +78,18 @@ const POSE_BUTTONS: { id: CharacterPose; label: string; icon: typeof Hand }[] = 
 ];
 
 export default function App() {
-  const [memories, setMemories] = useState<MemoryStory[]>(() => loadMemories());
-  const [profile, setProfile] = useState<CoupleProfile>(() => loadProfile());
-  const [notes, setNotes] = useState<LoveNote[]>(() => loadNotes());
-  const [places, setPlaces] = useState<FavoritePlace[]>(() => loadPlaces(loadMemories()));
+  const { user, signIn, signOutUser, ensureSignedIn } = useAuth();
+
+  const [memories, setMemories] = useState<MemoryStory[]>(INITIAL_MEMORIES);
+  const [profile, setProfile] = useState<CoupleProfile>(DEFAULT_COUPLE_PROFILE);
+  const [notes, setNotes] = useState<LoveNote[]>(INITIAL_LOVE_NOTES);
+  const [places, setPlaces] = useState<FavoritePlace[]>(() =>
+    derivePlacesFromMemories(INITIAL_MEMORIES),
+  );
 
   const [sceneMode, setSceneMode] = useState<SceneMode>('3d');
   const [activePose, setActivePose] = useState<CharacterPose>('hold-hands');
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
+  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
 
   const [selectedMonthId, setSelectedMonthId] = useState<string>('All');
   const [sortOrder, setSortOrder] = useState<SortOrder>('chronological');
@@ -91,27 +100,44 @@ export default function App() {
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
+  const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+
+  const showToast = (kind: 'success' | 'error', message: string) => {
+    setToast({ kind, message });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
-    saveThemeMode(themeMode);
   }, [themeMode]);
 
   useEffect(() => {
-    saveMemories(memories);
-  }, [memories]);
-
-  useEffect(() => {
-    saveProfile(profile);
-  }, [profile]);
-
-  useEffect(() => {
-    saveNotes(notes);
-  }, [notes]);
-
-  useEffect(() => {
-    savePlaces(places);
-  }, [places]);
+    let active = true;
+    fetchSharedState()
+      .then((state) => {
+        if (!active) return;
+        setProfile(state.profile);
+        setMemories(state.memories);
+        setNotes(state.notes);
+        setPlaces(state.places);
+        setThemeMode(state.themeMode);
+      })
+      .catch((err) => {
+        if (!active) return;
+        showToast(
+          'error',
+          err instanceof Error ? err.message : 'Could not load the latest saved stories.',
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const orderedMemories = useMemo(
     () => filterAndSortMemories(memories, 'All', sortOrder),
@@ -133,97 +159,107 @@ export default function App() {
         ? memories.find((m) => m.id === readingStoryId) ?? null
         : null;
 
-  const ensurePlaceRecorded = (locationName: string, note?: string) => {
-    const trimmed = locationName.trim();
-    if (!trimmed) return;
+  const mergeAddedPlace = (addedPlace: FavoritePlace | null) => {
+    if (!addedPlace) return;
     setPlaces((prev) => {
-      if (prev.some((p) => p.name.trim().toLowerCase() === trimmed.toLowerCase())) {
-        return prev;
-      }
-      return [
-        ...prev,
-        {
-          id: `place-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: trimmed,
-          note,
-        },
-      ];
+      if (prev.some((p) => p.id === addedPlace.id)) return prev;
+      return [addedPlace, ...prev];
     });
   };
 
-  const handleSaveStory = (draft: MemoryDraft, existingId?: string) => {
+  const handleThemeChange = async (nextTheme: ThemeMode) => {
+    setThemeMode(nextTheme);
+    if (!user) return;
+    try {
+      await saveThemeRemote(nextTheme);
+      showToast('success', 'Theme updated for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not save theme change.');
+    }
+  };
+
+  const handleSaveStory = async (draft: MemoryDraft, existingId?: string) => {
     if (existingId) {
-      setMemories((prev) =>
-        prev.map((m) =>
-          m.id === existingId
-            ? {
-                ...m,
-                ...draft,
-                imageUrl: draft.imageUrl,
-              }
-            : m,
-        ),
-      );
-      ensurePlaceRecorded(
-        draft.location,
-        draft.monthLabel ? `${draft.monthLabel} · ${draft.title}` : draft.title,
-      );
+      const { memory, addedPlace } = await updateMemoryRemote(existingId, draft);
+      setMemories((prev) => prev.map((m) => (m.id === existingId ? memory : m)));
+      mergeAddedPlace(addedPlace);
       setShowEditor(false);
       setEditingStory(null);
       setReadingStoryId(existingId);
+      showToast('success', 'Story updated for all visitors.');
       return;
     }
 
-    const nextChapter = nextChapterNumber(memories);
-    const resolvedMonthLabel =
-      draft.monthLabel?.trim() || `Month ${String(nextChapter).padStart(2, '0')}`;
-    const newStory: MemoryStory = {
-      id: `mem-${Date.now()}`,
-      chapterNumber: nextChapter,
-      ...draft,
-      monthLabel: resolvedMonthLabel,
-      imageUrl: draft.imageUrl,
-      illustrationKey: 'mornings',
-    };
-    setMemories((prev) => [...prev, newStory]);
-    ensurePlaceRecorded(draft.location, `${resolvedMonthLabel} · ${draft.title}`);
+    const { memory, addedPlace } = await createMemoryRemote(draft);
+    setMemories((prev) => [...prev, memory]);
+    mergeAddedPlace(addedPlace);
     setSelectedMonthId('All');
     setShowEditor(false);
     setEditingStory(null);
     setActivePose(draft.moodPose);
+    showToast('success', 'New story saved for all visitors.');
   };
 
-  const handleDeleteStory = (id: string) => {
-    const target = memories.find((m) => m.id === id);
-    if (target?.videoId) {
-      void deleteVideoBlob(target.videoId);
+  const handleDeleteStory = async (id: string) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to remove this story for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      await deleteMemoryRemote(id);
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+      if (readingStoryId === id) {
+        setReadingStoryId(null);
+      }
+      if (selectedMonthId === id) {
+        setSelectedMonthId('All');
+      }
+      showToast('success', 'Story removed for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not delete story.');
     }
-    setMemories((prev) => prev.filter((m) => m.id !== id));
-    if (readingStoryId === id) {
-      setReadingStoryId(null);
+  };
+
+  const handleAddPlace = async (name: string, note?: string) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to add a place for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      const place = await createPlaceRemote(name, note);
+      setPlaces((prev) => [place, ...prev]);
+      showToast('success', 'Place saved for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not add place.');
     }
-    if (selectedMonthId === id) {
-      setSelectedMonthId('All');
+  };
+
+  const handleUpdatePlace = async (id: string, name: string, note?: string) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to update this place for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      const updated = await updatePlaceRemote(id, name, note);
+      setPlaces((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      showToast('success', 'Place updated for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not update place.');
     }
   };
 
-  const handleAddPlace = (name: string, note?: string) => {
-    setPlaces((prev) => [
-      {
-        id: `place-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name,
-        note,
-      },
-      ...prev,
-    ]);
-  };
-
-  const handleUpdatePlace = (id: string, name: string, note?: string) => {
-    setPlaces((prev) => prev.map((p) => (p.id === id ? { ...p, name, note } : p)));
-  };
-
-  const handleDeletePlace = (id: string) => {
-    setPlaces((prev) => prev.filter((p) => p.id !== id));
+  const handleDeletePlace = async (id: string) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to delete this place for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      await deletePlaceRemote(id);
+      setPlaces((prev) => prev.filter((p) => p.id !== id));
+      showToast('success', 'Place removed for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not delete place.');
+    }
   };
 
   const handleOpenCreate = () => {
@@ -238,22 +274,68 @@ export default function App() {
     setShowEditor(true);
   };
 
-  const handleAddNote = (note: Omit<LoveNote, 'id'>) => {
-    setNotes((prev) => [{ id: `note-${Date.now()}`, ...note }, ...prev]);
+  const handleAddNote = async (note: Omit<LoveNote, 'id'>) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to post a note for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      const created = await createNoteRemote(note);
+      setNotes((prev) => [created, ...prev]);
+      showToast('success', 'Note posted for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not save note.');
+    }
   };
 
-  const handleDeleteNote = (id: string) => {
-    setNotes((prev) => prev.filter((n) => n.id !== id));
+  const handleDeleteNote = async (id: string) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to remove this note for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      await deleteNoteRemote(id);
+      setNotes((prev) => prev.filter((n) => n.id !== id));
+      showToast('success', 'Note removed for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not delete note.');
+    }
   };
 
-  const handleResetDemo = () => {
-    setMemories(INITIAL_MEMORIES);
-    setProfile(DEFAULT_COUPLE_PROFILE);
-    setNotes(INITIAL_LOVE_NOTES);
-    setPlaces(derivePlacesFromMemories(INITIAL_MEMORIES));
-    setSelectedMonthId('All');
-    setSortOrder('chronological');
-    setActivePose('hold-hands');
+  const handleSaveProfile = async (nextProfile: CoupleProfile) => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to save couple changes permanently for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      const saved = await saveProfileRemote(nextProfile);
+      setProfile(saved);
+      setShowCustomizer(false);
+      showToast('success', 'Couple profile saved for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not save couple profile.');
+    }
+  };
+
+  const handleResetDemo = async () => {
+    const ok = await ensureSignedIn(
+      'Sign in with Google to reset starter stories for every visitor.',
+    );
+    if (!ok) return;
+    try {
+      const state = await resetStarterStoriesRemote();
+      setProfile(state.profile);
+      setMemories(state.memories);
+      setNotes(state.notes);
+      setPlaces(state.places);
+      setThemeMode(state.themeMode);
+      setSelectedMonthId('All');
+      setSortOrder('chronological');
+      setActivePose('hold-hands');
+      showToast('success', 'Starter stories restored for all visitors.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not reset starter stories.');
+    }
   };
 
   const poseCaption =
@@ -321,23 +403,45 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Theme toggle (desktop & phone) + Add Chapter action + mobile menu button */}
+          {/* Zone 3: Theme toggle (desktop & phone) + Sign in/out + Add Chapter action + mobile menu button */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <div className="hidden sm:block">
               <ThemeModeToggle
                 themeMode={themeMode}
-                onChange={setThemeMode}
+                onChange={handleThemeChange}
                 instanceId="desktop-header-theme"
               />
             </div>
             <div className="sm:hidden">
               <ThemeModeToggle
                 themeMode={themeMode}
-                onChange={setThemeMode}
+                onChange={handleThemeChange}
                 compact
                 instanceId="mobile-header-theme"
               />
             </div>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                title={`Signed in as ${user.email ?? 'editor'} — click to sign out`}
+                aria-label="Sign out"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-muted hover:text-ink bg-surface border border-line hover:bg-wash-sky rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signIn()}
+                aria-label="Sign in to edit"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink bg-surface border border-line hover:bg-wash-sky rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign in
+              </button>
+            )}
             <button
               type="button"
               onClick={handleOpenCreate}
@@ -408,7 +512,7 @@ export default function App() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setThemeMode(id)}
+                    onClick={() => void handleThemeChange(id)}
                     aria-pressed={active}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors ${
                       active
@@ -422,6 +526,21 @@ export default function App() {
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (user) {
+                  void signOutUser();
+                } else {
+                  void signIn();
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-center font-medium text-ink bg-surface border border-line rounded-lg"
+            >
+              {user ? <LogOut className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+              {user ? 'Sign out' : 'Sign in to edit'}
+            </button>
             <button
               type="button"
               onClick={handleOpenCreate}
@@ -583,7 +702,7 @@ export default function App() {
                   Every Month Together
                 </h2>
                 <p className="text-sm text-muted mt-2 max-w-[46ch]">
-                  Write a story for each month and upload your own photos or videos directly—changes save right inside your browser.
+                  Write a story for each month and upload your own photos or videos directly—saved permanently for every visitor.
                 </p>
               </div>
 
@@ -715,7 +834,7 @@ export default function App() {
               Our world Our Journey
             </span>
             <span>
-              Made for {profile.partnerAName} &amp; {profile.partnerBName} · Saved locally in your browser
+              Made for {profile.partnerAName} &amp; {profile.partnerBName} · Shared live for all visitors
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
@@ -790,11 +909,31 @@ export default function App() {
           profile={profile}
           themeMode={themeMode}
           onClose={() => setShowCustomizer(false)}
-          onSave={(nextProfile) => {
-            setProfile(nextProfile);
-            setShowCustomizer(false);
-          }}
+          onSave={handleSaveProfile}
         />
+      )}
+
+      {/* Subtle Transient Save / Error Toast */}
+      {toast && (
+        <div
+          role={toast.kind === 'error' ? 'alert' : 'status'}
+          className={`fixed bottom-5 right-5 z-[80] flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-lg ${
+            toast.kind === 'error'
+              ? 'bg-coral-soft border-coral/35 text-coral'
+              : 'bg-surface border-line text-ink'
+          }`}
+        >
+          {toast.kind === 'success' && <Check className="w-3.5 h-3.5 text-coral shrink-0" />}
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="ml-1 text-muted hover:text-ink"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

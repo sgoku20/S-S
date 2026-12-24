@@ -14,7 +14,9 @@ import {
   parseVideoSource,
   validateMemoryDraft,
 } from '../utils/memoryLogic';
-import { deleteVideoBlob, saveVideoBlob, validateVideoFile } from '../utils/videoStore';
+import { useAuth } from '../contexts/AuthContext';
+import { deleteVideoRemote, uploadVideoRemote } from '../utils/api';
+import { validateVideoFile } from '../utils/videoStore';
 import { StoryVideoPlayer } from './StoryVideoPlayer';
 
 interface StoryEditorModalProps {
@@ -22,7 +24,7 @@ interface StoryEditorModalProps {
   suggestedMonthNumber: number;
   suggestedDate?: string;
   onClose: () => void;
-  onSave: (draft: MemoryDraft, existingId?: string) => void;
+  onSave: (draft: MemoryDraft, existingId?: string) => Promise<void> | void;
 }
 
 const POSE_OPTIONS: { value: CharacterPose; label: string }[] = [
@@ -39,6 +41,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const { ensureSignedIn } = useAuth();
   const defaultMonthLabel =
     initialStory?.monthLabel ??
     `Month ${String(initialStory?.chapterNumber ?? suggestedMonthNumber).padStart(2, '0')}`;
@@ -165,24 +168,29 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
     }
 
     setSaving(true);
+    setVideoError(null);
     try {
+      const signedIn = await ensureSignedIn(
+        'Sign in with Google to save this story permanently for every visitor.',
+      );
+      if (!signedIn) {
+        setSaving(false);
+        return;
+      }
+
       let nextVideoId = videoId;
       let nextVideoName = videoName;
 
       if (pendingVideoFile) {
-        const newVidId = `vid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        await saveVideoBlob(newVidId, pendingVideoFile);
-        if (initialStory?.videoId && initialStory.videoId !== newVidId) {
-          await deleteVideoBlob(initialStory.videoId);
+        const uploaded = await uploadVideoRemote(pendingVideoFile);
+        if (initialStory?.videoId && initialStory.videoId !== uploaded.id) {
+          void deleteVideoRemote(initialStory.videoId);
         }
-        nextVideoId = newVidId;
-        nextVideoName = pendingVideoFile.name;
-      } else if (!videoId && initialStory?.videoId) {
-        // User removed or replaced local video with link
-        await deleteVideoBlob(initialStory.videoId);
+        nextVideoId = uploaded.id;
+        nextVideoName = uploaded.filename;
       }
 
-      onSave(
+      await onSave(
         {
           ...baseDraft,
           videoId: trimmedVideoUrl ? undefined : nextVideoId,
@@ -193,7 +201,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
       );
     } catch (err) {
       setVideoError(
-        err instanceof Error ? err.message : 'Could not save the video in your browser.',
+        err instanceof Error ? err.message : 'Could not save the story right now.',
       );
       setSaving(false);
     }
@@ -253,7 +261,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
               </div>
               <div className="flex flex-col gap-2.5 flex-1">
                 <p className="text-xs text-muted leading-relaxed">
-                  Upload any photo from your phone or computer to replace this month&rsquo;s illustration. Photos are resized automatically and saved right in your browser.
+                  Upload any photo from your phone or computer to replace this month&rsquo;s illustration. Photos are resized automatically and saved permanently for all visitors.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -326,7 +334,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
                 {videoId || previewVideoObjUrl ? 'Change Video File' : 'Upload Video'}
               </label>
               <span className="text-xs text-muted">
-                MP4, WebM, or MOV up to 60 MB · saved locally
+                MP4, WebM, MOV, or OGG up to 15 MB · shared for all visitors
               </span>
             </div>
 

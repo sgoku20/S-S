@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { getVideoBlob } from '../utils/videoStore';
 import { parseVideoSource } from '../utils/memoryLogic';
 
 interface StoryVideoPlayerProps {
@@ -20,51 +19,24 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
   previewObjectUrl,
   className = '',
 }) => {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (previewObjectUrl || !videoId) {
-      setBlobUrl(null);
-      setMissing(false);
-      setLoading(false);
-      return;
-    }
+    setLoadFailed(false);
+  }, [videoId, previewObjectUrl, videoUrl]);
 
-    let active = true;
-    let createdUrl: string | null = null;
-    setLoading(true);
-    setMissing(false);
+  const directSrc = previewObjectUrl || (videoId ? `/api/videos/${encodeURIComponent(videoId)}` : null);
 
-    getVideoBlob(videoId).then((blob) => {
-      if (!active) return;
-      if (blob) {
-        createdUrl = URL.createObjectURL(blob);
-        setBlobUrl(createdUrl);
-      } else {
-        setMissing(true);
-      }
-      setLoading(false);
-    });
-
-    return () => {
-      active = false;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
-    };
-  }, [videoId, previewObjectUrl]);
-
-  const directLocalSrc = previewObjectUrl || blobUrl;
-
-  if (directLocalSrc) {
+  if (directSrc && !loadFailed) {
     return (
       <div className={`overflow-hidden rounded-xl border border-line bg-[#111520] ${className}`}>
         <video
-          src={directLocalSrc}
+          src={directSrc}
           controls
           playsInline
           preload="metadata"
           aria-label={`Video for ${title}`}
+          onError={() => setLoadFailed(true)}
           className="w-full max-h-[380px] block bg-black"
         />
         {videoName && (
@@ -110,22 +82,12 @@ export const StoryVideoPlayer: React.FC<StoryVideoPlayerProps> = ({
     }
   }
 
-  if (loading) {
-    return (
-      <div
-        className={`rounded-xl border border-line bg-wash-sky px-4 py-8 text-center text-xs text-muted ${className}`}
-      >
-        Loading video...
-      </div>
-    );
-  }
-
-  if (missing) {
+  if (loadFailed && videoId) {
     return (
       <div
         className={`rounded-xl border border-line bg-wash-blush px-4 py-6 text-center text-xs text-muted ${className}`}
       >
-        This local video isn&rsquo;t stored in this browser anymore. Click Edit to upload it again.
+        This uploaded video could not be loaded right now. Click Edit to upload it again.
       </div>
     );
   }
