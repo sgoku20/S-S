@@ -78,7 +78,7 @@ const POSE_BUTTONS: { id: CharacterPose; label: string; icon: typeof Hand }[] = 
 ];
 
 export default function App() {
-  const { user, signIn, signOutUser, ensureSignedIn } = useAuth();
+  const { user, signOutUser, openSignInModal, ensureSignedIn } = useAuth();
 
   const [memories, setMemories] = useState<MemoryStory[]>(INITIAL_MEMORIES);
   const [profile, setProfile] = useState<CoupleProfile>(DEFAULT_COUPLE_PROFILE);
@@ -434,7 +434,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => void signIn()}
+                onClick={() => openSignInModal()}
                 aria-label="Sign in to edit"
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink bg-surface border border-line hover:bg-wash-sky rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
@@ -533,7 +533,7 @@ export default function App() {
                 if (user) {
                   void signOutUser();
                 } else {
-                  void signIn();
+                  openSignInModal();
                 }
               }}
               className="inline-flex items-center justify-center gap-2 px-4 py-2 text-center font-medium text-ink bg-surface border border-line rounded-lg"

@@ -28,8 +28,13 @@ export const requireAuth = async (
     next();
     return;
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Your sign-in session expired. Please sign in again.' });
+    const code = (error as { code?: string })?.code ?? '';
+    console.error('Error verifying Firebase ID token:', code, error);
+    const message =
+      code === 'auth/id-token-expired'
+        ? 'Your sign-in session expired. Please sign in again.'
+        : 'Could not verify your sign-in session. Please sign in again.';
+    res.status(401).json({ error: message });
     return;
   }
 };
