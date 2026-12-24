@@ -9,7 +9,6 @@ import type {
 } from '../types/memory';
 import { readAndCompressImage } from '../utils/imageUpload';
 import {
-  MEMORY_CATEGORIES,
   hasValidationErrors,
   parseVideoSource,
   validateMemoryDraft,
@@ -55,9 +54,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   const [title, setTitle] = useState(initialStory?.title ?? '');
   const [date, setDate] = useState(initialStory?.date ?? suggestedDate);
   const [location, setLocation] = useState(initialStory?.location ?? '');
-  const [category, setCategory] = useState<MemoryCategory>(
-    initialStory?.category ?? 'Firsts',
-  );
+  const category: MemoryCategory = initialStory?.category ?? 'Firsts';
   const [moodPose, setMoodPose] = useState<CharacterPose>(
     initialStory?.moodPose ?? 'hold-hands',
   );
@@ -482,41 +479,22 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="story-category" className="block text-sm font-medium text-ink mb-1.5">
-                Story Kind
-              </label>
-              <select
-                id="story-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as MemoryCategory)}
-                className="w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-coral/35 focus:border-coral"
-              >
-                {MEMORY_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="story-pose" className="block text-sm font-medium text-ink mb-1.5">
-                Character Pose
-              </label>
-              <select
-                id="story-pose"
-                value={moodPose}
-                onChange={(e) => setMoodPose(e.target.value as CharacterPose)}
-                className="w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-coral/35 focus:border-coral"
-              >
-                {POSE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label htmlFor="story-pose" className="block text-sm font-medium text-ink mb-1.5">
+              Character Pose
+            </label>
+            <select
+              id="story-pose"
+              value={moodPose}
+              onChange={(e) => setMoodPose(e.target.value as CharacterPose)}
+              className="w-full rounded-lg border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-coral/35 focus:border-coral"
+            >
+              {POSE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

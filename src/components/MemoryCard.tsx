@@ -54,8 +54,6 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({ story, index, onOpen, on
             {label}
           </span>
           <span aria-hidden="true">·</span>
-          <span>{story.category}</span>
-          <span aria-hidden="true">·</span>
           <span className="tabular-nums">{formatReadableDate(story.date)}</span>
         </div>
 

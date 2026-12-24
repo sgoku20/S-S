@@ -65,8 +65,6 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
               {story.monthLabel || `Month ${String(story.chapterNumber).padStart(2, '0')}`}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{story.category}</span>
-            <span aria-hidden="true">·</span>
             <span className="tabular-nums">{formatReadableDate(story.date)}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
