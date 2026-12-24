@@ -1,4 +1,3 @@
-import { authFetch } from '../lib/firebase';
 import type {
   CoupleProfile,
   FavoritePlace,
@@ -16,6 +15,11 @@ export interface SharedStorybookState {
   themeMode: ThemeMode;
 }
 
+export interface AppConfig {
+  maxVideoBytes: number;
+  maxVideoLabel: string;
+}
+
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const data = (await res.json()) as { error?: string };
@@ -28,6 +32,17 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return fallback;
 }
 
+export async function fetchAppConfig(): Promise<AppConfig> {
+  const res = await fetch('/api/config', { cache: 'no-store' });
+  if (!res.ok) {
+    return {
+      maxVideoBytes: 15 * 1024 * 1024,
+      maxVideoLabel: '15 MB',
+    };
+  }
+  return (await res.json()) as AppConfig;
+}
+
 export async function fetchSharedState(): Promise<SharedStorybookState> {
   const res = await fetch('/api/state', { cache: 'no-store' });
   if (!res.ok) {
@@ -37,8 +52,9 @@ export async function fetchSharedState(): Promise<SharedStorybookState> {
 }
 
 export async function saveProfileRemote(profile: CoupleProfile): Promise<CoupleProfile> {
-  const res = await authFetch('/api/profile', {
+  const res = await fetch('/api/profile', {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
   });
   if (!res.ok) {
@@ -49,8 +65,9 @@ export async function saveProfileRemote(profile: CoupleProfile): Promise<CoupleP
 }
 
 export async function saveThemeRemote(themeMode: ThemeMode): Promise<ThemeMode> {
-  const res = await authFetch('/api/theme', {
+  const res = await fetch('/api/theme', {
     method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ themeMode }),
   });
   if (!res.ok) {
@@ -63,8 +80,9 @@ export async function saveThemeRemote(themeMode: ThemeMode): Promise<ThemeMode> 
 export async function createMemoryRemote(
   draft: MemoryDraft,
 ): Promise<{ memory: MemoryStory; addedPlace: FavoritePlace | null }> {
-  const res = await authFetch('/api/memories', {
+  const res = await fetch('/api/memories', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(draft),
   });
   if (!res.ok) {
@@ -77,8 +95,9 @@ export async function updateMemoryRemote(
   id: string,
   draft: MemoryDraft,
 ): Promise<{ memory: MemoryStory; addedPlace: FavoritePlace | null }> {
-  const res = await authFetch(`/api/memories/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/memories/${encodeURIComponent(id)}`, {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(draft),
   });
   if (!res.ok) {
@@ -88,7 +107,7 @@ export async function updateMemoryRemote(
 }
 
 export async function deleteMemoryRemote(id: string): Promise<void> {
-  const res = await authFetch(`/api/memories/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/memories/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -97,8 +116,9 @@ export async function deleteMemoryRemote(id: string): Promise<void> {
 }
 
 export async function createNoteRemote(note: Omit<LoveNote, 'id'>): Promise<LoveNote> {
-  const res = await authFetch('/api/notes', {
+  const res = await fetch('/api/notes', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(note),
   });
   if (!res.ok) {
@@ -109,7 +129,7 @@ export async function createNoteRemote(note: Omit<LoveNote, 'id'>): Promise<Love
 }
 
 export async function deleteNoteRemote(id: string): Promise<void> {
-  const res = await authFetch(`/api/notes/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/notes/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -121,8 +141,9 @@ export async function createPlaceRemote(
   name: string,
   note?: string,
 ): Promise<FavoritePlace> {
-  const res = await authFetch('/api/places', {
+  const res = await fetch('/api/places', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, note }),
   });
   if (!res.ok) {
@@ -137,8 +158,9 @@ export async function updatePlaceRemote(
   name: string,
   note?: string,
 ): Promise<FavoritePlace> {
-  const res = await authFetch(`/api/places/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/places/${encodeURIComponent(id)}`, {
     method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, note }),
   });
   if (!res.ok) {
@@ -149,7 +171,7 @@ export async function updatePlaceRemote(
 }
 
 export async function deletePlaceRemote(id: string): Promise<void> {
-  const res = await authFetch(`/api/places/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/places/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -157,10 +179,31 @@ export async function deletePlaceRemote(id: string): Promise<void> {
   }
 }
 
+export async function uploadImageFromDataUrl(
+  dataUrl: string,
+  filename = 'story-photo.jpg',
+): Promise<{ id: string; url: string }> {
+  const blobRes = await fetch(dataUrl);
+  const blob = await blobRes.blob();
+  const contentType = blob.type || 'image/jpeg';
+  const res = await fetch('/api/images', {
+    method: 'POST',
+    headers: {
+      'Content-Type': contentType,
+      'X-Image-Filename': encodeURIComponent(filename),
+    },
+    body: blob,
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not upload photo.'));
+  }
+  return (await res.json()) as { id: string; url: string };
+}
+
 export async function uploadVideoRemote(
   file: File,
 ): Promise<{ id: string; filename: string; contentType: string; sizeBytes: number }> {
-  const res = await authFetch('/api/videos', {
+  const res = await fetch('/api/videos', {
     method: 'POST',
     headers: {
       'Content-Type': file.type || 'video/mp4',
@@ -180,18 +223,17 @@ export async function uploadVideoRemote(
 }
 
 export async function deleteVideoRemote(id: string): Promise<void> {
-  const res = await authFetch(`/api/videos/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/videos/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
-    // Ignore missing remote video during cleanup
     if (res.status === 404) return;
     throw new Error(await readErrorMessage(res, 'Could not delete video.'));
   }
 }
 
 export async function resetStarterStoriesRemote(): Promise<SharedStorybookState> {
-  const res = await authFetch('/api/reset', {
+  const res = await fetch('/api/reset', {
     method: 'POST',
   });
   if (!res.ok) {

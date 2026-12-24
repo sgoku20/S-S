@@ -7,8 +7,6 @@ import {
   Footprints,
   Hand,
   HeartHandshake,
-  LogIn,
-  LogOut,
   Menu,
   Moon,
   RotateCcw,
@@ -29,7 +27,6 @@ import { MemoryCard } from './components/MemoryCard';
 import { StoryEditorModal } from './components/StoryEditorModal';
 import { StoryReaderModal } from './components/StoryReaderModal';
 import { ThemeModeToggle } from './components/ThemeModeToggle';
-import { useAuth } from './contexts/AuthContext';
 import { DEFAULT_COUPLE_PROFILE, INITIAL_LOVE_NOTES, INITIAL_MEMORIES } from './data/seedData';
 import type {
   CharacterPose,
@@ -78,8 +75,6 @@ const POSE_BUTTONS: { id: CharacterPose; label: string; icon: typeof Hand }[] = 
 ];
 
 export default function App() {
-  const { user, signOutUser, openSignInModal, ensureSignedIn } = useAuth();
-
   const [memories, setMemories] = useState<MemoryStory[]>(INITIAL_MEMORIES);
   const [profile, setProfile] = useState<CoupleProfile>(DEFAULT_COUPLE_PROFILE);
   const [notes, setNotes] = useState<LoveNote[]>(INITIAL_LOVE_NOTES);
@@ -169,7 +164,6 @@ export default function App() {
 
   const handleThemeChange = async (nextTheme: ThemeMode) => {
     setThemeMode(nextTheme);
-    if (!user) return;
     try {
       await saveThemeRemote(nextTheme);
       showToast('success', 'Theme updated for all visitors.');
@@ -201,10 +195,6 @@ export default function App() {
   };
 
   const handleDeleteStory = async (id: string) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to remove this story for every visitor.',
-    );
-    if (!ok) return;
     try {
       await deleteMemoryRemote(id);
       setMemories((prev) => prev.filter((m) => m.id !== id));
@@ -221,10 +211,6 @@ export default function App() {
   };
 
   const handleAddPlace = async (name: string, note?: string) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to add a place for every visitor.',
-    );
-    if (!ok) return;
     try {
       const place = await createPlaceRemote(name, note);
       setPlaces((prev) => [place, ...prev]);
@@ -235,10 +221,6 @@ export default function App() {
   };
 
   const handleUpdatePlace = async (id: string, name: string, note?: string) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to update this place for every visitor.',
-    );
-    if (!ok) return;
     try {
       const updated = await updatePlaceRemote(id, name, note);
       setPlaces((prev) => prev.map((p) => (p.id === id ? updated : p)));
@@ -249,10 +231,6 @@ export default function App() {
   };
 
   const handleDeletePlace = async (id: string) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to delete this place for every visitor.',
-    );
-    if (!ok) return;
     try {
       await deletePlaceRemote(id);
       setPlaces((prev) => prev.filter((p) => p.id !== id));
@@ -275,10 +253,6 @@ export default function App() {
   };
 
   const handleAddNote = async (note: Omit<LoveNote, 'id'>) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to post a note for every visitor.',
-    );
-    if (!ok) return;
     try {
       const created = await createNoteRemote(note);
       setNotes((prev) => [created, ...prev]);
@@ -289,10 +263,6 @@ export default function App() {
   };
 
   const handleDeleteNote = async (id: string) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to remove this note for every visitor.',
-    );
-    if (!ok) return;
     try {
       await deleteNoteRemote(id);
       setNotes((prev) => prev.filter((n) => n.id !== id));
@@ -303,10 +273,6 @@ export default function App() {
   };
 
   const handleSaveProfile = async (nextProfile: CoupleProfile) => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to save couple changes permanently for every visitor.',
-    );
-    if (!ok) return;
     try {
       const saved = await saveProfileRemote(nextProfile);
       setProfile(saved);
@@ -318,10 +284,6 @@ export default function App() {
   };
 
   const handleResetDemo = async () => {
-    const ok = await ensureSignedIn(
-      'Sign in with Google to reset starter stories for every visitor.',
-    );
-    if (!ok) return;
     try {
       const state = await resetStarterStoriesRemote();
       setProfile(state.profile);
@@ -364,18 +326,18 @@ export default function App() {
       <AmbientMotionLights themeMode={themeMode} />
 
       {/* Strict 3-Zone Top Bar */}
-      <header className="sticky top-0 z-40 bg-paper/92 border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 sm:gap-8">
+      <header className="sticky top-0 z-40 w-full bg-paper/92 border-b border-line overflow-x-clip">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 lg:gap-6">
           {/* Zone 1: Single-element brand wordmark */}
           <a
             href="#top"
-            className="font-display text-[17px] sm:text-xl font-semibold tracking-tight text-ink whitespace-nowrap shrink-0"
+            className="font-display text-[15px] min-[420px]:text-[17px] sm:text-xl font-semibold tracking-tight text-ink whitespace-nowrap min-w-0 truncate"
           >
             Our world Our Journey
           </a>
 
           {/* Zone 2: Clean single-line nav links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted">
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-sm font-medium text-muted shrink-0">
             <a
               href="#characters"
               className="hover:text-ink transition-colors whitespace-nowrap shrink-0"
@@ -403,8 +365,8 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Theme toggle (desktop & phone) + Sign in/out + Add Chapter action + mobile menu button */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Zone 3: Theme toggle (desktop & phone) + Add Chapter action + mobile menu button */}
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             <div className="hidden sm:block">
               <ThemeModeToggle
                 themeMode={themeMode}
@@ -420,28 +382,6 @@ export default function App() {
                 instanceId="mobile-header-theme"
               />
             </div>
-            {user ? (
-              <button
-                type="button"
-                onClick={() => void signOutUser()}
-                title={`Signed in as ${user.email ?? 'editor'} — click to sign out`}
-                aria-label="Sign out"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-muted hover:text-ink bg-surface border border-line hover:bg-wash-sky rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign out
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openSignInModal()}
-                aria-label="Sign in to edit"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink bg-surface border border-line hover:bg-wash-sky rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                Sign in
-              </button>
-            )}
             <button
               type="button"
               onClick={handleOpenCreate}
@@ -462,7 +402,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg text-ink hover:bg-wash-sky transition-colors shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg text-ink hover:bg-wash-sky transition-colors shrink-0"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
             >
@@ -473,7 +413,7 @@ export default function App() {
 
         {/* Mobile Drawer Nav */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-line bg-surface px-5 py-4 flex flex-col gap-3 text-sm font-medium">
+          <div className="lg:hidden border-t border-line bg-surface px-5 py-4 flex flex-col gap-3 text-sm font-medium">
             <a
               href="#characters"
               onClick={() => setMobileMenuOpen(false)}
@@ -526,21 +466,6 @@ export default function App() {
                 );
               })}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                if (user) {
-                  void signOutUser();
-                } else {
-                  openSignInModal();
-                }
-              }}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-center font-medium text-ink bg-surface border border-line rounded-lg"
-            >
-              {user ? <LogOut className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
-              {user ? 'Sign out' : 'Sign in to edit'}
-            </button>
             <button
               type="button"
               onClick={handleOpenCreate}

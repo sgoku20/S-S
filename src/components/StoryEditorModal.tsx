@@ -14,8 +14,12 @@ import {
   parseVideoSource,
   validateMemoryDraft,
 } from '../utils/memoryLogic';
-import { useAuth } from '../contexts/AuthContext';
-import { deleteVideoRemote, uploadVideoRemote } from '../utils/api';
+import {
+  deleteVideoRemote,
+  fetchAppConfig,
+  uploadImageFromDataUrl,
+  uploadVideoRemote,
+} from '../utils/api';
 import { validateVideoFile } from '../utils/videoStore';
 import { StoryVideoPlayer } from './StoryVideoPlayer';
 
@@ -41,7 +45,8 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const { ensureSignedIn } = useAuth();
+  const [maxVideoBytes, setMaxVideoBytes] = useState(15 * 1024 * 1024);
+  const [maxVideoLabel, setMaxVideoLabel] = useState('15 MB');
   const defaultMonthLabel =
     initialStory?.monthLabel ??
     `Month ${String(initialStory?.chapterNumber ?? suggestedMonthNumber).padStart(2, '0')}`;
@@ -85,6 +90,20 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   }, [onClose]);
 
   useEffect(() => {
+    let active = true;
+    fetchAppConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setMaxVideoBytes(cfg.maxVideoBytes);
+        setMaxVideoLabel(cfg.maxVideoLabel);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (previewVideoObjUrl) {
         URL.revokeObjectURL(previewVideoObjUrl);
@@ -111,7 +130,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const errMsg = validateVideoFile(file);
+    const errMsg = validateVideoFile(file, maxVideoBytes, maxVideoLabel);
     if (errMsg) {
       setVideoError(errMsg);
       if (videoInputRef.current) videoInputRef.current.value = '';
@@ -169,13 +188,12 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
 
     setSaving(true);
     setVideoError(null);
+    setUploadError(null);
     try {
-      const signedIn = await ensureSignedIn(
-        'Sign in with Google to save this story permanently for every visitor.',
-      );
-      if (!signedIn) {
-        setSaving(false);
-        return;
+      let nextImageUrl = imageUrl;
+      if (nextImageUrl && nextImageUrl.startsWith('data:image/')) {
+        const uploadedImage = await uploadImageFromDataUrl(nextImageUrl);
+        nextImageUrl = uploadedImage.url;
       }
 
       let nextVideoId = videoId;
@@ -193,6 +211,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
       await onSave(
         {
           ...baseDraft,
+          imageUrl: nextImageUrl,
           videoId: trimmedVideoUrl ? undefined : nextVideoId,
           videoName: trimmedVideoUrl ? undefined : nextVideoName,
           videoUrl: trimmedVideoUrl || undefined,
@@ -334,7 +353,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
                 {videoId || previewVideoObjUrl ? 'Change Video File' : 'Upload Video'}
               </label>
               <span className="text-xs text-muted">
-                MP4, WebM, MOV, or OGG up to 15 MB · shared for all visitors
+                MP4, WebM, MOV, or OGG up to {maxVideoLabel} · shared for all visitors
               </span>
             </div>
 

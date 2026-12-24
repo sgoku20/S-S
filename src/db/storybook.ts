@@ -12,16 +12,44 @@ import type {
   ThemeMode,
 } from '../types/memory.ts';
 import { derivePlacesFromMemories } from '../utils/memoryLogic.ts';
-import { db } from './index.ts';
+import { getDb } from './index.ts';
+import {
+  mongoCreateMemory,
+  mongoCreateNote,
+  mongoCreatePlace,
+  mongoDeleteImageRecord,
+  mongoDeleteMemory,
+  mongoDeleteNote,
+  mongoDeletePlace,
+  mongoDeleteVideoRecord,
+  mongoEnsureSeeded,
+  mongoGetImageRecord,
+  mongoGetSharedState,
+  mongoGetVideoRecord,
+  mongoResetToStarterStories,
+  mongoSaveImageRecord,
+  mongoSaveVideoRecord,
+  mongoUpdateMemory,
+  mongoUpdatePlace,
+  mongoUpdateThemeMode,
+  mongoUpsertProfile,
+  shouldUseMongo,
+} from './mongo.ts';
 import {
   coupleProfiles,
   favoritePlaces,
   loveNotes,
   memories,
   siteMeta,
+  uploadedImages,
   uploadedVideos,
-  users,
 } from './schema.ts';
+
+function extractImageId(imageUrl?: string | null): string | null {
+  if (!imageUrl || !imageUrl.startsWith('/api/images/')) return null;
+  const raw = imageUrl.slice('/api/images/'.length).split('?')[0].trim();
+  return raw || null;
+}
 
 export interface SharedStorybookState {
   profile: CoupleProfile;
@@ -102,24 +130,10 @@ function rowToPlace(row: typeof favoritePlaces.$inferSelect): FavoritePlace {
   };
 }
 
-export async function getOrCreateUser(uid: string, email: string, displayName?: string) {
-  try {
-    const [row] = await db
-      .insert(users)
-      .values({ uid, email, displayName: displayName ?? null })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: { email, displayName: displayName ?? null },
-      })
-      .returning();
-    return row;
-  } catch (error) {
-    throw wrapDbError('upsertUser', error);
-  }
-}
-
 export async function ensureSeeded(): Promise<void> {
+  if (shouldUseMongo()) return mongoEnsureSeeded();
   try {
+    const db = getDb();
     const existing = await db.select().from(siteMeta).where(eq(siteMeta.id, 1)).limit(1);
     if (existing.length > 0) return;
 
@@ -207,8 +221,10 @@ export async function ensureSeeded(): Promise<void> {
 }
 
 export async function getSharedState(): Promise<SharedStorybookState> {
+  if (shouldUseMongo()) return mongoGetSharedState();
   await ensureSeeded();
   try {
+    const db = getDb();
     const [profileRows, memoryRows, noteRows, placeRows] = await Promise.all([
       db.select().from(coupleProfiles).where(eq(coupleProfiles.id, 1)).limit(1),
       db.select().from(memories).orderBy(asc(memories.chapterNumber), asc(memories.createdAt)),
@@ -230,10 +246,9 @@ export async function getSharedState(): Promise<SharedStorybookState> {
 }
 
 async function ensurePlaceRecordedTx(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  tx: Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0],
   locationName: string,
   note: string,
-  userId: number,
 ): Promise<FavoritePlace | null> {
   const trimmed = locationName.trim();
   if (!trimmed) return null;
@@ -248,15 +263,16 @@ async function ensurePlaceRecordedTx(
       id: newPlaceId,
       name: trimmed,
       note,
-      updatedByUserId: userId,
     })
     .returning();
   return rowToPlace(inserted);
 }
 
-export async function upsertProfile(profile: CoupleProfile, userId: number): Promise<CoupleProfile> {
+export async function upsertProfile(profile: CoupleProfile): Promise<CoupleProfile> {
+  if (shouldUseMongo()) return mongoUpsertProfile(profile);
   await ensureSeeded();
   try {
+    const db = getDb();
     const [row] = await db
       .insert(coupleProfiles)
       .values({
@@ -274,7 +290,6 @@ export async function upsertProfile(profile: CoupleProfile, userId: number): Pro
         headline: profile.headline,
         tagline: profile.tagline,
         themeMode: 'light',
-        updatedByUserId: userId,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -292,7 +307,6 @@ export async function upsertProfile(profile: CoupleProfile, userId: number): Pro
           startDate: profile.startDate,
           headline: profile.headline,
           tagline: profile.tagline,
-          updatedByUserId: userId,
           updatedAt: new Date(),
         },
       })
@@ -303,12 +317,14 @@ export async function upsertProfile(profile: CoupleProfile, userId: number): Pro
   }
 }
 
-export async function updateThemeMode(themeMode: ThemeMode, userId: number): Promise<ThemeMode> {
+export async function updateThemeMode(themeMode: ThemeMode): Promise<ThemeMode> {
+  if (shouldUseMongo()) return mongoUpdateThemeMode(themeMode);
   await ensureSeeded();
   try {
+    const db = getDb();
     const [row] = await db
       .update(coupleProfiles)
-      .set({ themeMode, updatedByUserId: userId, updatedAt: new Date() })
+      .set({ themeMode, updatedAt: new Date() })
       .where(eq(coupleProfiles.id, 1))
       .returning();
     return rowToTheme(row);
@@ -319,10 +335,11 @@ export async function updateThemeMode(themeMode: ThemeMode, userId: number): Pro
 
 export async function createMemory(
   draft: MemoryDraft,
-  userId: number,
 ): Promise<{ memory: MemoryStory; addedPlace: FavoritePlace | null }> {
+  if (shouldUseMongo()) return mongoCreateMemory(draft);
   await ensureSeeded();
   try {
+    const db = getDb();
     return await db.transaction(async (tx) => {
       const existingRows = await tx
         .select({ chapterNumber: memories.chapterNumber })
@@ -355,7 +372,6 @@ export async function createMemory(
           illustrationKey: 'mornings',
           moodPose: draft.moodPose,
           songNote: draft.songNote ?? null,
-          updatedByUserId: userId,
           updatedAt: new Date(),
         })
         .returning();
@@ -364,7 +380,6 @@ export async function createMemory(
         tx,
         draft.location,
         `${monthLabel} · ${draft.title}`,
-        userId,
       );
 
       return { memory: rowToMemory(inserted), addedPlace };
@@ -377,15 +392,18 @@ export async function createMemory(
 export async function updateMemory(
   id: string,
   draft: MemoryDraft,
-  userId: number,
 ): Promise<{ memory: MemoryStory; addedPlace: FavoritePlace | null } | null> {
+  if (shouldUseMongo()) return mongoUpdateMemory(id, draft);
   await ensureSeeded();
   try {
+    const db = getDb();
     return await db.transaction(async (tx) => {
       const existing = await tx.select().from(memories).where(eq(memories.id, id)).limit(1);
       if (existing.length === 0) return null;
 
       const prevVideoId = existing[0].videoId;
+      const prevImageId = extractImageId(existing[0].imageUrl);
+      const nextImageId = extractImageId(draft.imageUrl);
       const [updated] = await tx
         .update(memories)
         .set({
@@ -402,7 +420,6 @@ export async function updateMemory(
           videoUrl: draft.videoUrl ?? null,
           moodPose: draft.moodPose,
           songNote: draft.songNote ?? null,
-          updatedByUserId: userId,
           updatedAt: new Date(),
         })
         .where(eq(memories.id, id))
@@ -411,12 +428,14 @@ export async function updateMemory(
       if (prevVideoId && prevVideoId !== (draft.videoId ?? null)) {
         await tx.delete(uploadedVideos).where(eq(uploadedVideos.id, prevVideoId));
       }
+      if (prevImageId && prevImageId !== nextImageId) {
+        await tx.delete(uploadedImages).where(eq(uploadedImages.id, prevImageId));
+      }
 
       const addedPlace = await ensurePlaceRecordedTx(
         tx,
         draft.location,
         draft.monthLabel ? `${draft.monthLabel} · ${draft.title}` : draft.title,
-        userId,
       );
 
       return { memory: rowToMemory(updated), addedPlace };
@@ -427,15 +446,21 @@ export async function updateMemory(
 }
 
 export async function deleteMemory(id: string): Promise<boolean> {
+  if (shouldUseMongo()) return mongoDeleteMemory(id);
   await ensureSeeded();
   try {
+    const db = getDb();
     return await db.transaction(async (tx) => {
       const existing = await tx.select().from(memories).where(eq(memories.id, id)).limit(1);
       if (existing.length === 0) return false;
       const videoId = existing[0].videoId;
+      const imageId = extractImageId(existing[0].imageUrl);
       await tx.delete(memories).where(eq(memories.id, id));
       if (videoId) {
         await tx.delete(uploadedVideos).where(eq(uploadedVideos.id, videoId));
+      }
+      if (imageId) {
+        await tx.delete(uploadedImages).where(eq(uploadedImages.id, imageId));
       }
       return true;
     });
@@ -444,9 +469,11 @@ export async function deleteMemory(id: string): Promise<boolean> {
   }
 }
 
-export async function createNote(note: Omit<LoveNote, 'id'>, userId: number): Promise<LoveNote> {
+export async function createNote(note: Omit<LoveNote, 'id'>): Promise<LoveNote> {
+  if (shouldUseMongo()) return mongoCreateNote(note);
   await ensureSeeded();
   try {
+    const db = getDb();
     const id = `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const [inserted] = await db
       .insert(loveNotes)
@@ -457,7 +484,6 @@ export async function createNote(note: Omit<LoveNote, 'id'>, userId: number): Pr
         body: note.body,
         dateLabel: note.dateLabel,
         tint: note.tint,
-        updatedByUserId: userId,
       })
       .returning();
     return rowToNote(inserted);
@@ -467,8 +493,10 @@ export async function createNote(note: Omit<LoveNote, 'id'>, userId: number): Pr
 }
 
 export async function deleteNote(id: string): Promise<boolean> {
+  if (shouldUseMongo()) return mongoDeleteNote(id);
   await ensureSeeded();
   try {
+    const db = getDb();
     const deleted = await db.delete(loveNotes).where(eq(loveNotes.id, id)).returning();
     return deleted.length > 0;
   } catch (error) {
@@ -479,10 +507,11 @@ export async function deleteNote(id: string): Promise<boolean> {
 export async function createPlace(
   name: string,
   note: string | undefined,
-  userId: number,
 ): Promise<FavoritePlace> {
+  if (shouldUseMongo()) return mongoCreatePlace(name, note);
   await ensureSeeded();
   try {
+    const db = getDb();
     const id = `place-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const [inserted] = await db
       .insert(favoritePlaces)
@@ -490,7 +519,6 @@ export async function createPlace(
         id,
         name,
         note: note ?? null,
-        updatedByUserId: userId,
       })
       .returning();
     return rowToPlace(inserted);
@@ -503,16 +531,16 @@ export async function updatePlace(
   id: string,
   name: string,
   note: string | undefined,
-  userId: number,
 ): Promise<FavoritePlace | null> {
+  if (shouldUseMongo()) return mongoUpdatePlace(id, name, note);
   await ensureSeeded();
   try {
+    const db = getDb();
     const [updated] = await db
       .update(favoritePlaces)
       .set({
         name,
         note: note ?? null,
-        updatedByUserId: userId,
       })
       .where(eq(favoritePlaces.id, id))
       .returning();
@@ -523,8 +551,10 @@ export async function updatePlace(
 }
 
 export async function deletePlace(id: string): Promise<boolean> {
+  if (shouldUseMongo()) return mongoDeletePlace(id);
   await ensureSeeded();
   try {
+    const db = getDb();
     const deleted = await db
       .delete(favoritePlaces)
       .where(eq(favoritePlaces.id, id))
@@ -540,9 +570,10 @@ export async function saveVideoRecord(
   filename: string,
   contentType: string,
   data: Buffer,
-  userId: number,
 ): Promise<{ id: string; filename: string; contentType: string; sizeBytes: number }> {
+  if (shouldUseMongo()) return mongoSaveVideoRecord(id, filename, contentType, data);
   try {
+    const db = getDb();
     const [inserted] = await db
       .insert(uploadedVideos)
       .values({
@@ -551,7 +582,6 @@ export async function saveVideoRecord(
         contentType,
         sizeBytes: data.length,
         data,
-        uploadedByUserId: userId,
       })
       .returning({
         id: uploadedVideos.id,
@@ -566,7 +596,9 @@ export async function saveVideoRecord(
 }
 
 export async function getVideoRecord(id: string) {
+  if (shouldUseMongo()) return mongoGetVideoRecord(id);
   try {
+    const db = getDb();
     const rows = await db
       .select()
       .from(uploadedVideos)
@@ -579,7 +611,9 @@ export async function getVideoRecord(id: string) {
 }
 
 export async function deleteVideoRecord(id: string): Promise<boolean> {
+  if (shouldUseMongo()) return mongoDeleteVideoRecord(id);
   try {
+    const db = getDb();
     const deleted = await db
       .delete(uploadedVideos)
       .where(eq(uploadedVideos.id, id))
@@ -590,13 +624,78 @@ export async function deleteVideoRecord(id: string): Promise<boolean> {
   }
 }
 
-export async function resetToStarterStories(userId: number): Promise<SharedStorybookState> {
+export async function saveImageRecord(
+  id: string,
+  filename: string,
+  contentType: string,
+  data: Buffer,
+): Promise<{ id: string; url: string; filename: string; contentType: string; sizeBytes: number }> {
+  if (shouldUseMongo()) return mongoSaveImageRecord(id, filename, contentType, data);
   try {
+    const db = getDb();
+    const [inserted] = await db
+      .insert(uploadedImages)
+      .values({
+        id,
+        filename,
+        contentType,
+        sizeBytes: data.length,
+        data,
+      })
+      .returning({
+        id: uploadedImages.id,
+        filename: uploadedImages.filename,
+        contentType: uploadedImages.contentType,
+        sizeBytes: uploadedImages.sizeBytes,
+      });
+    return {
+      ...inserted,
+      url: `/api/images/${encodeURIComponent(inserted.id)}`,
+    };
+  } catch (error) {
+    throw wrapDbError('saveImageRecord', error);
+  }
+}
+
+export async function getImageRecord(id: string) {
+  if (shouldUseMongo()) return mongoGetImageRecord(id);
+  try {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(uploadedImages)
+      .where(eq(uploadedImages.id, id))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    throw wrapDbError('getImageRecord', error);
+  }
+}
+
+export async function deleteImageRecord(id: string): Promise<boolean> {
+  if (shouldUseMongo()) return mongoDeleteImageRecord(id);
+  try {
+    const db = getDb();
+    const deleted = await db
+      .delete(uploadedImages)
+      .where(eq(uploadedImages.id, id))
+      .returning({ id: uploadedImages.id });
+    return deleted.length > 0;
+  } catch (error) {
+    throw wrapDbError('deleteImageRecord', error);
+  }
+}
+
+export async function resetToStarterStories(): Promise<SharedStorybookState> {
+  if (shouldUseMongo()) return mongoResetToStarterStories();
+  try {
+    const db = getDb();
     await db.transaction(async (tx) => {
       await tx.delete(memories);
       await tx.delete(loveNotes);
       await tx.delete(favoritePlaces);
       await tx.delete(uploadedVideos);
+      await tx.delete(uploadedImages);
 
       await tx
         .insert(siteMeta)
@@ -623,7 +722,6 @@ export async function resetToStarterStories(userId: number): Promise<SharedStory
           headline: DEFAULT_COUPLE_PROFILE.headline,
           tagline: DEFAULT_COUPLE_PROFILE.tagline,
           themeMode: 'light',
-          updatedByUserId: userId,
           updatedAt: new Date(),
         })
         .onConflictDoUpdate({
@@ -642,7 +740,6 @@ export async function resetToStarterStories(userId: number): Promise<SharedStory
             headline: DEFAULT_COUPLE_PROFILE.headline,
             tagline: DEFAULT_COUPLE_PROFILE.tagline,
             themeMode: 'light',
-            updatedByUserId: userId,
             updatedAt: new Date(),
           },
         });
@@ -665,7 +762,6 @@ export async function resetToStarterStories(userId: number): Promise<SharedStory
           illustrationKey: mem.illustrationKey ?? null,
           moodPose: mem.moodPose,
           songNote: mem.songNote ?? null,
-          updatedByUserId: userId,
         });
       }
 
@@ -677,7 +773,6 @@ export async function resetToStarterStories(userId: number): Promise<SharedStory
           body: note.body,
           dateLabel: note.dateLabel,
           tint: note.tint,
-          updatedByUserId: userId,
         });
       }
 
@@ -687,7 +782,6 @@ export async function resetToStarterStories(userId: number): Promise<SharedStory
           id: place.id,
           name: place.name,
           note: place.note ?? null,
-          updatedByUserId: userId,
         });
       }
     });

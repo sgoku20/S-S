@@ -77,14 +77,17 @@ export async function deleteVideoBlob(id: string): Promise<void> {
   }
 }
 
-export function validateVideoFile(file: File): string | null {
+export function validateVideoFile(
+  file: File,
+  maxBytes = 15 * 1024 * 1024,
+  maxLabel = '15 MB',
+): string | null {
   const allowed = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'];
   if (!allowed.includes(file.type)) {
     return 'Please select an MP4, WebM, MOV, or OGG video file.';
   }
-  const maxBytes = 15 * 1024 * 1024;
   if (file.size > maxBytes) {
-    return 'Please pick a video smaller than 15 MB so it saves permanently for all visitors.';
+    return `Please pick a video smaller than ${maxLabel}, or paste a YouTube/Vimeo link for larger clips.`;
   }
   return null;
 }

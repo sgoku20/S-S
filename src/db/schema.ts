@@ -106,3 +106,12 @@ export const uploadedVideos = pgTable('uploaded_videos', {
   }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const uploadedImages = pgTable('uploaded_images', {
+  id: text('id').primaryKey(),
+  filename: text('filename').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  data: bytea('data').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
