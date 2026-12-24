@@ -8,6 +8,7 @@ import {
   deleteNote,
   deletePlace,
   deleteVideoRecord,
+  getDatabaseHealth,
   getImageRecord,
   getSharedState,
   getVideoRecord,
@@ -201,10 +202,47 @@ function sendServerError(res: Response, error: unknown, fallback: string) {
   res.status(500).json({ error: message });
 }
 
+async function persistInlineDataImageIfNeeded(
+  imageUrl: string | undefined,
+): Promise<string | undefined> {
+  if (!imageUrl || !imageUrl.startsWith('data:image/')) {
+    return imageUrl;
+  }
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(imageUrl);
+  if (!match) return imageUrl;
+  const contentType = match[1].toLowerCase();
+  if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
+    throw new Error('Please upload a JPG, PNG, WebP, or GIF image.');
+  }
+  const data = Buffer.from(match[2], 'base64');
+  if (data.length === 0) return undefined;
+  if (data.length > MAX_IMAGE_BYTES) {
+    throw new Error('Image is too large (max 4 MB).');
+  }
+  const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : contentType === 'image/gif' ? 'gif' : 'jpg';
+  const imageId = `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const saved = await saveImageRecord(imageId, `story-photo.${ext}`, contentType, data);
+  return saved.url;
+}
+
 export function createApiApp(): Express {
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '4mb' }));
+
+  // Live database connectivity check (no secrets exposed)
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const health = await getDatabaseHealth();
+      res.json({ ok: true, ...health });
+    } catch (error) {
+      res.status(500).json({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Database connection check failed.',
+      });
+    }
+  });
 
   // Public runtime upload limits
   app.get('/api/config', (_req: Request, res: Response) => {
@@ -442,7 +480,8 @@ export function createApiApp(): Express {
         res.status(400).json({ error: validated });
         return;
       }
-      const result = await createMemory(validated);
+      const persistedImageUrl = await persistInlineDataImageIfNeeded(validated.imageUrl);
+      const result = await createMemory({ ...validated, imageUrl: persistedImageUrl });
       res.status(201).json(result);
     } catch (error) {
       sendServerError(res, error, 'Could not create memory story.');
@@ -462,7 +501,8 @@ export function createApiApp(): Express {
         res.status(400).json({ error: validated });
         return;
       }
-      const result = await updateMemory(id, validated);
+      const persistedImageUrl = await persistInlineDataImageIfNeeded(validated.imageUrl);
+      const result = await updateMemory(id, { ...validated, imageUrl: persistedImageUrl });
       if (!result) {
         res.status(404).json({ error: 'Story not found.' });
         return;

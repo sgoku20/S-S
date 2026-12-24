@@ -1,4 +1,4 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, count, desc, eq } from 'drizzle-orm';
 import { DEFAULT_COUPLE_PROFILE, INITIAL_LOVE_NOTES, INITIAL_MEMORIES } from '../data/seedData.ts';
 import type {
   CharacterPose,
@@ -23,6 +23,7 @@ import {
   mongoDeletePlace,
   mongoDeleteVideoRecord,
   mongoEnsureSeeded,
+  mongoGetHealth,
   mongoGetImageRecord,
   mongoGetSharedState,
   mongoGetVideoRecord,
@@ -789,5 +790,35 @@ export async function resetToStarterStories(): Promise<SharedStorybookState> {
     return await getSharedState();
   } catch (error) {
     throw wrapDbError('resetToStarterStories', error);
+  }
+}
+
+export async function getDatabaseHealth(): Promise<{
+  backend: 'mongodb' | 'postgres';
+  counts: { memories: number; notes: number; places: number; images: number; videos: number };
+}> {
+  if (shouldUseMongo()) return mongoGetHealth();
+  await ensureSeeded();
+  try {
+    const db = getDb();
+    const [memRows, noteRows, placeRows, imgRows, vidRows] = await Promise.all([
+      db.select({ value: count() }).from(memories),
+      db.select({ value: count() }).from(loveNotes),
+      db.select({ value: count() }).from(favoritePlaces),
+      db.select({ value: count() }).from(uploadedImages),
+      db.select({ value: count() }).from(uploadedVideos),
+    ]);
+    return {
+      backend: 'postgres',
+      counts: {
+        memories: Number(memRows[0]?.value ?? 0),
+        notes: Number(noteRows[0]?.value ?? 0),
+        places: Number(placeRows[0]?.value ?? 0),
+        images: Number(imgRows[0]?.value ?? 0),
+        videos: Number(vidRows[0]?.value ?? 0),
+      },
+    };
+  } catch (error) {
+    throw wrapDbError('healthCheck', error);
   }
 }

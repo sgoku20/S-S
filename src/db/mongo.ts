@@ -747,3 +747,32 @@ export async function mongoResetToStarterStories(): Promise<SharedStorybookState
     throw wrapMongoError('resetToStarterStories', error);
   }
 }
+
+export async function mongoGetHealth(): Promise<{
+  backend: 'mongodb';
+  counts: { memories: number; notes: number; places: number; images: number; videos: number };
+}> {
+  await mongoEnsureSeeded();
+  try {
+    const db = await getMongoDb();
+    const [memoriesCount, notesCount, placesCount, imagesCount, videosCount] = await Promise.all([
+      db.collection('memories').countDocuments(),
+      db.collection('love_notes').countDocuments(),
+      db.collection('favorite_places').countDocuments(),
+      db.collection('uploaded_images').countDocuments(),
+      db.collection('uploaded_videos').countDocuments(),
+    ]);
+    return {
+      backend: 'mongodb',
+      counts: {
+        memories: memoriesCount,
+        notes: notesCount,
+        places: placesCount,
+        images: imagesCount,
+        videos: videosCount,
+      },
+    };
+  } catch (error) {
+    throw wrapMongoError('healthCheck', error);
+  }
+}

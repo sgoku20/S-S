@@ -65,6 +65,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   const [body, setBody] = useState(initialStory?.body ?? '');
   const [songNote, setSongNote] = useState(initialStory?.songNote ?? '');
   const [imageUrl, setImageUrl] = useState<string | undefined>(initialStory?.imageUrl);
+  const [imageFilename, setImageFilename] = useState<string>('story-photo.jpg');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -119,6 +120,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
     try {
       const compressedDataUrl = await readAndCompressImage(file);
       setImageUrl(compressedDataUrl);
+      setImageFilename(file.name || 'story-photo.jpg');
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not upload photo.');
     } finally {
@@ -192,7 +194,7 @@ export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
     try {
       let nextImageUrl = imageUrl;
       if (nextImageUrl && nextImageUrl.startsWith('data:image/')) {
-        const uploadedImage = await uploadImageFromDataUrl(nextImageUrl);
+        const uploadedImage = await uploadImageFromDataUrl(nextImageUrl, imageFilename);
         nextImageUrl = uploadedImage.url;
       }
 
