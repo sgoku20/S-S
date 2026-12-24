@@ -35,7 +35,7 @@ const POSE_OPTIONS: { value: CharacterPose; label: string }[] = [
 export const StoryEditorModal: React.FC<StoryEditorModalProps> = ({
   initialStory,
   suggestedMonthNumber,
-  suggestedDate = '2024-09-14',
+  suggestedDate = '2026-05-12',
   onClose,
   onSave,
 }) => {

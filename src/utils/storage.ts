@@ -51,6 +51,9 @@ export function loadProfile(): CoupleProfile {
     merged.partnerAName = DEFAULT_COUPLE_PROFILE.partnerAName;
     merged.partnerBName = DEFAULT_COUPLE_PROFILE.partnerBName;
   }
+  if (merged.startDate === '2024-03-14') {
+    merged.startDate = DEFAULT_COUPLE_PROFILE.startDate;
+  }
   return merged;
 }
 

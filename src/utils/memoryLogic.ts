@@ -227,7 +227,7 @@ export function suggestNextChapterDate(memories: MemoryStory[]): string {
   const newest = filterAndSortMemories(memories, 'All', 'newest')[0];
   const parsed = newest ? parseLocalDate(newest.date) : null;
   if (!parsed) {
-    return '2024-09-14';
+    return '2026-05-12';
   }
   const targetYear = parsed.getMonth() === 11 ? parsed.getFullYear() + 1 : parsed.getFullYear();
   const targetMonth = (parsed.getMonth() + 1) % 12;

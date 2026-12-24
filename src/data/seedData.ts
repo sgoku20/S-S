@@ -10,7 +10,7 @@ export const DEFAULT_COUPLE_PROFILE: CoupleProfile = {
   partnerBOutfitStyle: 'dress',
   partnerASkin: '#f2c7a5',
   partnerBSkin: '#f6d2b5',
-  startDate: '2024-03-14',
+  startDate: '2026-05-12',
   headline: 'Every little moment with you is my favorite story.',
   tagline:
     'A happy corner of the internet holding the chapters, laughs, and small detours that brought us closer.',
@@ -22,7 +22,7 @@ export const INITIAL_MEMORIES: MemoryStory[] = [
     chapterNumber: 1,
     monthLabel: 'Month 01',
     title: 'The Rainy Bus Stop Umbrella',
-    date: '2024-03-14',
+    date: '2026-05-12',
     location: 'Town Square Stop',
     category: 'Firsts',
     excerpt:
@@ -41,7 +41,7 @@ Walking to the corner tea stall afterward, sharing the edge of that umbrella and
     chapterNumber: 2,
     monthLabel: 'Month 02',
     title: 'Slightly Burnt Sunday Pancakes',
-    date: '2024-04-14',
+    date: '2026-06-12',
     location: 'Morning Kitchen',
     category: 'Cozy Days',
     excerpt:
@@ -60,7 +60,7 @@ Sunbeams stretched across the linen cloth while music played softly from the cou
     chapterNumber: 3,
     monthLabel: 'Month 03',
     title: 'Two Bicycles at the Sunset Pier',
-    date: '2024-05-14',
+    date: '2026-07-12',
     location: 'Whispering Lake',
     category: 'Adventures',
     excerpt:
@@ -79,7 +79,7 @@ No big speech, no hurry—just swinging clasped hands and smiling so hard our ch
     chapterNumber: 4,
     monthLabel: 'Month 04',
     title: 'The Window-Seat Valley Train',
-    date: '2024-06-14',
+    date: '2026-08-12',
     location: 'Green Valley Express',
     category: 'Adventures',
     excerpt:
@@ -98,7 +98,7 @@ By the time the train curved into the valley station, we had filled six pages wi
     chapterNumber: 5,
     monthLabel: 'Month 05',
     title: 'Fairy Lights on the Rooftop',
-    date: '2024-07-14',
+    date: '2026-09-12',
     location: 'Terrace Garden',
     category: 'Milestones',
     excerpt:
@@ -117,7 +117,7 @@ Reading back through every silly inside joke from the past months made my heart 
     chapterNumber: 6,
     monthLabel: 'Month 06',
     title: 'A Thousand Ordinary Mornings',
-    date: '2024-08-14',
+    date: '2026-10-12',
     location: 'Right Here Together',
     category: 'Milestones',
     excerpt:
