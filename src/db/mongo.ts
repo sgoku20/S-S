@@ -17,6 +17,7 @@ declare global {
 interface SiteMetaDoc {
   _id: number;
   seeded: number;
+  visitCount?: number;
   updatedAt: Date;
 }
 
@@ -72,6 +73,7 @@ export interface SharedStorybookState {
   notes: LoveNote[];
   places: FavoritePlace[];
   themeMode: ThemeMode;
+  visitCount: number;
 }
 
 function hasPlaceholderPassword(uri: string): boolean {
@@ -343,7 +345,8 @@ export async function mongoGetSharedState(): Promise<SharedStorybookState> {
   await mongoEnsureSeeded();
   try {
     const db = await getMongoDb();
-    const [profileDoc, memoryDocs, noteDocs, placeDocs] = await Promise.all([
+    const [metaDoc, profileDoc, memoryDocs, noteDocs, placeDocs] = await Promise.all([
+      db.collection<SiteMetaDoc>('site_meta').findOne({ _id: 1 }),
       db.collection<ProfileDoc>('couple_profiles').findOne({ _id: 1 }),
       db
         .collection<MemoryDoc>('memories')
@@ -360,9 +363,29 @@ export async function mongoGetSharedState(): Promise<SharedStorybookState> {
       notes: noteDocs.map(docToNote),
       places: placeDocs.map(docToPlace),
       themeMode: docToTheme(profileDoc),
+      visitCount: typeof metaDoc?.visitCount === 'number' ? metaDoc.visitCount : 0,
     };
   } catch (error) {
     throw wrapMongoError('getSharedState', error);
+  }
+}
+
+export async function mongoIncrementVisitCount(): Promise<number> {
+  await mongoEnsureSeeded();
+  try {
+    const db = await getMongoDb();
+    const updated = await db.collection<SiteMetaDoc>('site_meta').findOneAndUpdate(
+      { _id: 1 },
+      {
+        $inc: { visitCount: 1 },
+        $set: { updatedAt: new Date() },
+        $setOnInsert: { seeded: 1 },
+      },
+      { upsert: true, returnDocument: 'after' },
+    );
+    return typeof updated?.visitCount === 'number' ? updated.visitCount : 1;
+  } catch (error) {
+    throw wrapMongoError('incrementVisitCount', error);
   }
 }
 

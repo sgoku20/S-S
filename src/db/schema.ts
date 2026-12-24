@@ -24,6 +24,7 @@ export const users = pgTable('users', {
 export const siteMeta = pgTable('site_meta', {
   id: integer('id').primaryKey(),
   seeded: integer('seeded').notNull().default(1),
+  visitCount: integer('visit_count').notNull().default(0),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 

@@ -10,10 +10,12 @@ import {
   createHeartGeometry,
   detectSoftwareGl,
 } from './threeCharacterBuilder';
+import { VisitCounterBadge } from './VisitCounterBadge';
 
 interface IntroSplashProps {
   profile: CoupleProfile;
   themeMode: ThemeMode;
+  visitCount: number | null;
   onFinish: () => void;
 }
 
@@ -25,6 +27,7 @@ interface IntroSplashProps {
 export const IntroSplash: React.FC<IntroSplashProps> = ({
   profile,
   themeMode,
+  visitCount,
   onFinish,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -131,7 +134,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
       {
         skin: profileRef.current.partnerASkin,
         hair: profileRef.current.partnerAHair,
-        outfit: profileRef.current.partnerAOutfit,
+        outfit: '#f2c94c',
       },
       shadowTex,
     );
@@ -140,8 +143,8 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
       {
         skin: profileRef.current.partnerBSkin,
         hair: profileRef.current.partnerBHair,
-        outfit: profileRef.current.partnerBOutfit,
-        outfitStyle: profileRef.current.partnerBOutfitStyle,
+        outfit: '#f2c94c',
+        outfitStyle: 'gown',
       },
       shadowTex,
     );
@@ -388,6 +391,13 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
         aria-label={`Live 3D animation of ${profile.partnerAName} and ${profile.partnerBName} popping out and waving hello`}
       />
 
+      {/* Cute live visit counter at the top of the intro screen */}
+      {visitCount !== null && (
+        <div className="absolute top-5 sm:top-7 left-1/2 -translate-x-1/2 z-20">
+          <VisitCounterBadge count={visitCount} variant="intro-top" />
+        </div>
+      )}
+
       {/* Centered welcome heading + "Let's see" button (stays until clicked) */}
       <motion.div
         className="relative z-20 px-6 max-w-xl sm:max-w-2xl text-center -translate-y-44 sm:-translate-y-6 flex flex-col items-center gap-7"
@@ -404,14 +414,16 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
           <span className="text-coral">{profile.partnerBName}</span>
         </h1>
 
-        <button
-          type="button"
-          onClick={onFinish}
-          className="inline-flex items-center gap-2 px-7 py-3.5 text-sm sm:text-base font-semibold text-white bg-coral hover:bg-coral-hover rounded-lg shadow-sm transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 cursor-pointer"
-        >
-          Let&rsquo;s see
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={onFinish}
+            className="inline-flex items-center gap-2 px-7 py-3.5 text-sm sm:text-base font-semibold text-white bg-coral hover:bg-coral-hover rounded-lg shadow-sm transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 cursor-pointer"
+          >
+            Let&rsquo;s see
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
       </motion.div>
     </motion.div>
   );

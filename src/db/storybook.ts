@@ -1,4 +1,4 @@
-import { asc, count, desc, eq } from 'drizzle-orm';
+import { asc, count, desc, eq, sql } from 'drizzle-orm';
 import { DEFAULT_COUPLE_PROFILE, INITIAL_LOVE_NOTES, INITIAL_MEMORIES } from '../data/seedData.ts';
 import type {
   CharacterPose,
@@ -27,6 +27,7 @@ import {
   mongoGetImageRecord,
   mongoGetSharedState,
   mongoGetVideoRecord,
+  mongoIncrementVisitCount,
   mongoResetToStarterStories,
   mongoSaveImageRecord,
   mongoSaveVideoRecord,
@@ -58,6 +59,7 @@ export interface SharedStorybookState {
   notes: LoveNote[];
   places: FavoritePlace[];
   themeMode: ThemeMode;
+  visitCount: number;
 }
 
 function wrapDbError(context: string, error: unknown): Error {
@@ -226,7 +228,8 @@ export async function getSharedState(): Promise<SharedStorybookState> {
   await ensureSeeded();
   try {
     const db = getDb();
-    const [profileRows, memoryRows, noteRows, placeRows] = await Promise.all([
+    const [metaRows, profileRows, memoryRows, noteRows, placeRows] = await Promise.all([
+      db.select({ visitCount: siteMeta.visitCount }).from(siteMeta).where(eq(siteMeta.id, 1)).limit(1),
       db.select().from(coupleProfiles).where(eq(coupleProfiles.id, 1)).limit(1),
       db.select().from(memories).orderBy(asc(memories.chapterNumber), asc(memories.createdAt)),
       db.select().from(loveNotes).orderBy(desc(loveNotes.createdAt)),
@@ -240,9 +243,32 @@ export async function getSharedState(): Promise<SharedStorybookState> {
       notes: noteRows.map(rowToNote),
       places: placeRows.map(rowToPlace),
       themeMode: rowToTheme(profileRow),
+      visitCount: Number(metaRows[0]?.visitCount ?? 0),
     };
   } catch (error) {
     throw wrapDbError('getSharedState', error);
+  }
+}
+
+export async function incrementVisitCount(): Promise<number> {
+  if (shouldUseMongo()) return mongoIncrementVisitCount();
+  await ensureSeeded();
+  try {
+    const db = getDb();
+    const [updated] = await db
+      .insert(siteMeta)
+      .values({ id: 1, seeded: 1, visitCount: 1, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: siteMeta.id,
+        set: {
+          visitCount: sql`${siteMeta.visitCount} + 1`,
+          updatedAt: new Date(),
+        },
+      })
+      .returning({ visitCount: siteMeta.visitCount });
+    return Number(updated?.visitCount ?? 1);
+  } catch (error) {
+    throw wrapDbError('incrementVisitCount', error);
   }
 }
 

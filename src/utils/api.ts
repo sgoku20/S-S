@@ -13,6 +13,7 @@ export interface SharedStorybookState {
   notes: LoveNote[];
   places: FavoritePlace[];
   themeMode: ThemeMode;
+  visitCount: number;
 }
 
 export interface AppConfig {
@@ -240,4 +241,15 @@ export async function resetStarterStoriesRemote(): Promise<SharedStorybookState>
     throw new Error(await readErrorMessage(res, 'Could not reset starter stories.'));
   }
   return (await res.json()) as SharedStorybookState;
+}
+
+export async function incrementVisitCountRemote(): Promise<number> {
+  const res = await fetch('/api/visits', {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not update visit count.'));
+  }
+  const data = (await res.json()) as { visitCount: number };
+  return data.visitCount;
 }

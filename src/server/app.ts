@@ -12,6 +12,7 @@ import {
   getImageRecord,
   getSharedState,
   getVideoRecord,
+  incrementVisitCount,
   resetToStarterStories,
   saveImageRecord,
   saveVideoRecord,
@@ -284,6 +285,17 @@ export function createApiApp(): Express {
       res.json(state);
     } catch (error) {
       sendServerError(res, error, 'Could not load shared stories.');
+    }
+  });
+
+  // Public increment: track visits when clicking "Let's see"
+  app.post('/api/visits', async (_req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const visitCount = await incrementVisitCount();
+      res.json({ visitCount });
+    } catch (error) {
+      sendServerError(res, error, 'Could not update visit count.');
     }
   });
 

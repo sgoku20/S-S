@@ -27,6 +27,7 @@ import { MemoryCard } from './components/MemoryCard';
 import { StoryEditorModal } from './components/StoryEditorModal';
 import { StoryReaderModal } from './components/StoryReaderModal';
 import { ThemeModeToggle } from './components/ThemeModeToggle';
+import { VisitCounterBadge } from './components/VisitCounterBadge';
 import { DEFAULT_COUPLE_PROFILE, INITIAL_LOVE_NOTES, INITIAL_MEMORIES } from './data/seedData';
 import type {
   CharacterPose,
@@ -47,6 +48,7 @@ import {
   deleteNoteRemote,
   deletePlaceRemote,
   fetchSharedState,
+  incrementVisitCountRemote,
   resetStarterStoriesRemote,
   saveProfileRemote,
   saveThemeRemote,
@@ -95,6 +97,7 @@ export default function App() {
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
+  const [visitCount, setVisitCount] = useState<number | null>(null);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (kind: 'success' | 'error', message: string) => {
@@ -121,6 +124,7 @@ export default function App() {
         setNotes(state.notes);
         setPlaces(state.places);
         setThemeMode(state.themeMode);
+        setVisitCount(state.visitCount);
       })
       .catch((err) => {
         if (!active) return;
@@ -317,7 +321,14 @@ export default function App() {
           <IntroSplash
             profile={profile}
             themeMode={themeMode}
-            onFinish={() => setShowIntro(false)}
+            visitCount={visitCount}
+            onFinish={() => {
+              setShowIntro(false);
+              setVisitCount((prev) => (prev === null ? 1 : prev + 1));
+              void incrementVisitCountRemote()
+                .then((nextCount) => setVisitCount(nextCount))
+                .catch(() => {});
+            }}
           />
         )}
       </AnimatePresence>
@@ -488,10 +499,13 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch gap-8 lg:gap-10">
               {/* Left Typographic Column */}
               <div className="lg:col-span-5 flex flex-col justify-center">
-                <p className="text-xs font-medium text-coral mb-3">
-                  {profile.partnerAName} &amp; {profile.partnerBName} · Since{' '}
-                  <span className="tabular-nums">{formatReadableDate(profile.startDate)}</span>
-                </p>
+                <div className="flex flex-wrap items-center gap-3 mb-3">
+                  <p className="text-xs font-medium text-coral">
+                    {profile.partnerAName} &amp; {profile.partnerBName} · Since{' '}
+                    <span className="tabular-nums">{formatReadableDate(profile.startDate)}</span>
+                  </p>
+                  {visitCount !== null && <VisitCounterBadge count={visitCount} />}
+                </div>
 
                 <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-ink headline-balance mb-5">
                   {profile.headline}
@@ -763,6 +777,7 @@ export default function App() {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            {visitCount !== null && <VisitCounterBadge count={visitCount} />}
             <button
               type="button"
               onClick={() => {
